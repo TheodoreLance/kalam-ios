@@ -127,6 +127,53 @@ struct WordDetailView: View {
                 .font(.system(size: settings.scaled(20), weight: .semibold))
                 .foregroundStyle(.white.opacity(0.95))
                 .multilineTextAlignment(.center)
+
+            if word.hasCounterpart {
+                let altKey = "detail-alt-\(word.id.uuidString)"
+                let speakingAlt = audioManager.isSpeakingTTS && audioManager.activeTTSKey == altKey
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(word.counterpartGenderTag)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(settings.colorTheme.highlightGold)
+                        HStack(spacing: 6) {
+                            Text(word.counterpartFranco)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                            if !word.counterpartArabicScript.isEmpty {
+                                Text(word.counterpartArabicScript)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.9))
+                                    .environment(\.layoutDirection, .rightToLeft)
+                            }
+                        }
+                        if !word.counterpartPronunciation.isEmpty {
+                            Text(word.counterpartPronunciation)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.8))
+                        }
+                    }
+                    Spacer(minLength: 6)
+                    Button {
+                        Haptics.tap()
+                        audioManager.speakArabic(
+                            arabicScript: word.counterpartArabicScript,
+                            franco: word.counterpartFranco,
+                            key: altKey
+                        )
+                    } label: {
+                        Image(systemName: speakingAlt ? "stop.circle.fill" : "speaker.wave.2.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Play \(word.counterpartGenderTag) pronunciation")
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.white.opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
         }
         .padding(22)
         .frame(maxWidth: .infinity)
@@ -136,13 +183,80 @@ struct WordDetailView: View {
     }
 
     private var audioSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let normalTTSKey = "detail-\(word.id.uuidString)-normal"
+        let slowTTSKey = "detail-\(word.id.uuidString)-slow"
+        let speakingNormal = audioManager.isSpeakingTTS && audioManager.activeTTSKey == normalTTSKey
+        let speakingSlow = audioManager.isSpeakingTTS && audioManager.activeTTSKey == slowTTSKey
+
+        return VStack(alignment: .leading, spacing: 14) {
+            // MARK: Robot Pronunciation (Arabic TTS)
             HStack {
-                Label("Pronunciation Clip", systemImage: "waveform")
+                Label("Robot Pronunciation", systemImage: "speaker.wave.2.fill")
+                    .font(.headline)
+                Spacer()
+                Text(audioManager.activeArabicVoiceName)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    Haptics.tap()
+                    audioManager.speakArabic(
+                        arabicScript: word.arabicScript,
+                        franco: word.franco,
+                        key: normalTTSKey,
+                        slow: false
+                    )
+                } label: {
+                    Label(
+                        speakingNormal ? "Stop" : "Listen (Robot)",
+                        systemImage: speakingNormal ? "stop.fill" : "speaker.wave.2.fill"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(settings.colorTheme.secondaryAccent)
+
+                Button {
+                    Haptics.tap()
+                    audioManager.speakArabic(
+                        arabicScript: word.arabicScript,
+                        franco: word.franco,
+                        key: slowTTSKey,
+                        slow: true
+                    )
+                } label: {
+                    Label(
+                        speakingSlow ? "Stop" : "Slow",
+                        systemImage: speakingSlow ? "stop.fill" : "tortoise.fill"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                }
+                .buttonStyle(.bordered)
+                .tint(settings.colorTheme.accentColor)
+            }
+
+            if !audioManager.hasEgyptianVoiceInstalled {
+                Text("Tip: For an even more natural Egyptian accent, install Arabic (Egypt) in iOS Settings → Accessibility → Spoken Content → Voices.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            Divider()
+
+            // MARK: Custom Voice Recording
+            HStack {
+                Label("Custom Voice Clip", systemImage: "mic.fill")
                     .font(.headline)
                 Spacer()
                 if word.hasAudio {
-                    Text("Saved")
+                    Text("Saved ✓")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AppTheme.oliveSage)
                 }

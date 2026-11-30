@@ -145,6 +145,10 @@ struct FlashcardCardView: View {
                         .clipShape(Capsule())
                 }
 
+                if word.hasCounterpart {
+                    counterpartBanner(lightStyle: true)
+                }
+
                 audioButton(lightStyle: true)
             }
 
@@ -211,6 +215,10 @@ struct FlashcardCardView: View {
                     .clipShape(Capsule())
             }
 
+            if word.hasCounterpart {
+                counterpartBanner(lightStyle: false)
+            }
+
             Divider()
                 .padding(.vertical, 4)
 
@@ -242,26 +250,112 @@ struct FlashcardCardView: View {
     }
 
     @ViewBuilder
-    private func audioButton(lightStyle: Bool) -> some View {
-        if let fileName = word.audioFileName, word.hasAudio {
-            let playingThis = audioManager.isPlaying && audioManager.activeFileName == fileName
+    private func counterpartBanner(lightStyle: Bool) -> some View {
+        let altKey = "card-alt-\(word.id.uuidString)-\(lightStyle ? "f" : "b")"
+        let speakingAlt = audioManager.isSpeakingTTS && audioManager.activeTTSKey == altKey
+        HStack(spacing: 8) {
+            Text(word.counterpartGenderTag)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(lightStyle ? settings.colorTheme.highlightGold : settings.colorTheme.accentColor)
+            Text(word.counterpartFranco)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(lightStyle ? .white : .primary)
+            if !word.counterpartPronunciation.isEmpty {
+                Text("• \(word.counterpartPronunciation)")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(lightStyle ? .white.opacity(0.8) : .secondary)
+                    .lineLimit(1)
+            }
             Button {
                 Haptics.tap()
-                audioManager.play(fileName: fileName)
+                audioManager.speakArabic(
+                    arabicScript: word.counterpartArabicScript,
+                    franco: word.counterpartFranco,
+                    key: altKey
+                )
+            } label: {
+                Image(systemName: speakingAlt ? "stop.circle.fill" : "speaker.wave.2.fill")
+                    .font(.caption)
+                    .foregroundStyle(lightStyle ? .white : settings.colorTheme.accentColor)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(lightStyle ? .white.opacity(0.14) : Color(.tertiarySystemFill))
+        .clipShape(Capsule())
+    }
+
+    @ViewBuilder
+    private func audioButton(lightStyle: Bool) -> some View {
+        let ttsKey = "card-\(word.id.uuidString)-\(lightStyle ? "f" : "b")"
+        let slowKey = "card-slow-\(word.id.uuidString)-\(lightStyle ? "f" : "b")"
+        let speakingNormal = audioManager.isSpeakingTTS && audioManager.activeTTSKey == ttsKey
+        let speakingSlow = audioManager.isSpeakingTTS && audioManager.activeTTSKey == slowKey
+
+        HStack(spacing: 8) {
+            if let fileName = word.audioFileName, word.hasAudio {
+                let playingThis = audioManager.isPlaying && audioManager.activeFileName == fileName
+                Button {
+                    Haptics.tap()
+                    audioManager.play(fileName: fileName)
+                } label: {
+                    Label(
+                        playingThis ? "Playing..." : "Custom Audio",
+                        systemImage: playingThis ? "stop.circle.fill" : "mic.fill"
+                    )
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 8)
+                    .background(lightStyle ? .white.opacity(0.22) : AppTheme.oliveSage.opacity(0.16))
+                    .foregroundStyle(lightStyle ? .white : AppTheme.oliveSage)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button {
+                Haptics.tap()
+                audioManager.speakArabic(
+                    arabicScript: word.arabicScript,
+                    franco: word.franco,
+                    key: ttsKey,
+                    slow: false
+                )
             } label: {
                 Label(
-                    playingThis ? "Playing..." : "Listen",
-                    systemImage: playingThis ? "stop.circle.fill" : "speaker.wave.2.fill"
+                    speakingNormal ? "Stop" : "Robot",
+                    systemImage: speakingNormal ? "stop.circle.fill" : "speaker.wave.2.fill"
                 )
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 16)
+                .font(.caption.weight(.bold))
+                .padding(.horizontal, 13)
                 .padding(.vertical, 8)
-                .background(lightStyle ? .white.opacity(0.18) : settings.colorTheme.accentColor.opacity(0.14))
+                .background(lightStyle ? .white.opacity(0.16) : settings.colorTheme.accentColor.opacity(0.14))
                 .foregroundStyle(lightStyle ? .white : settings.colorTheme.accentColor)
                 .clipShape(Capsule())
             }
             .buttonStyle(.plain)
-            .padding(.top, 4)
+
+            Button {
+                Haptics.tap()
+                audioManager.speakArabic(
+                    arabicScript: word.arabicScript,
+                    franco: word.franco,
+                    key: slowKey,
+                    slow: true
+                )
+            } label: {
+                Image(systemName: speakingSlow ? "stop.circle.fill" : "tortoise.fill")
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 8)
+                    .background(lightStyle ? .white.opacity(0.14) : Color(.tertiarySystemFill))
+                    .foregroundStyle(lightStyle ? .white.opacity(0.9) : .secondary)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Slow robot pronunciation")
         }
+        .padding(.top, 4)
     }
 }

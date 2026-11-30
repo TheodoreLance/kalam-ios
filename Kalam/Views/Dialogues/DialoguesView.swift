@@ -78,6 +78,7 @@ struct DialoguesView: View {
 
 struct DialoguePracticeView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(AudioManager.self) private var audioManager
     let dialogue: MiniDialogue
 
     @State private var stepByStepMode = false
@@ -152,6 +153,9 @@ struct DialoguePracticeView: View {
                             Haptics.flip()
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                                 revealedCount += 1
+                                if revealedCount == dialogue.lines.count {
+                                    settings.recordPracticeActivity(xp: 15, countsTowardGoal: true)
+                                }
                             }
                         } label: {
                             Label("Reveal Next Reply", systemImage: "arrow.down.circle.fill")
@@ -183,10 +187,37 @@ struct DialoguePracticeView: View {
     }
 
     private func bubbleView(line: DialogueLine, isYou: Bool) -> some View {
-        VStack(alignment: isYou ? .trailing : .leading, spacing: 6) {
-            Text(line.speaker.uppercased())
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(isYou ? .white.opacity(0.75) : .secondary)
+        let ttsKey = "dialogue-\(line.id.uuidString)"
+        let speaking = audioManager.isSpeakingTTS && audioManager.activeTTSKey == ttsKey
+
+        return VStack(alignment: isYou ? .trailing : .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                if !isYou {
+                    Text(line.speaker.uppercased())
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Button {
+                    Haptics.tap()
+                    audioManager.speakArabic(
+                        arabicScript: line.arabicScript,
+                        franco: line.franco,
+                        key: ttsKey
+                    )
+                } label: {
+                    Image(systemName: speaking ? "stop.circle.fill" : "speaker.wave.2.circle.fill")
+                        .font(.body)
+                        .foregroundStyle(isYou ? .white.opacity(0.9) : settings.colorTheme.accentColor)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Play line pronunciation")
+                if isYou {
+                    Text(line.speaker.uppercased())
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+            }
 
             if !line.arabicScript.isEmpty {
                 Text(line.arabicScript)

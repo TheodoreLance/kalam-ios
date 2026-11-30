@@ -14,6 +14,24 @@ struct ProgressViewTab: View {
     @State private var queuedNotificationCount = 0
 
     private let frequencyOptions = [1, 2, 3, 4, 6, 8, 12]
+    private let dailyGoalOptions = [3, 5, 10, 15, 20]
+
+    private var streakReminderTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                var comps = DateComponents()
+                comps.hour = settings.streakReminderHour
+                comps.minute = settings.streakReminderMinute
+                return Calendar.current.date(from: comps) ?? Date()
+            },
+            set: { newDate in
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: newDate)
+                settings.streakReminderHour = comps.hour ?? 20
+                settings.streakReminderMinute = comps.minute ?? 30
+                rescheduleStreakReminder()
+            }
+        )
+    }
 
     private var masteredCount: Int {
         words.filter(\.isMastered).count
@@ -71,6 +89,160 @@ struct ProgressViewTab: View {
 
         NavigationStack {
             List {
+                // MARK: - Daily Streak & Prizes Hero
+                Section {
+                    VStack(spacing: 14) {
+                        HStack(alignment: .center) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "flame.fill")
+                                    .font(.system(size: 34))
+                                    .foregroundStyle(settings.currentStreak > 0 ? Color.orange : Color.white.opacity(0.45))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(settings.currentStreak)-Day Streak")
+                                        .font(.title3.weight(.bold))
+                                        .foregroundStyle(.white)
+                                    Text(settings.learnerTitle)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(settings.colorTheme.highlightGold)
+                                }
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text("\(settings.totalXP) XP")
+                                    .font(.headline.weight(.bold))
+                                    .foregroundStyle(.white)
+                                Text("Best: \(settings.longestStreak)d • 🧊 \(settings.streakFreezeCount)")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.78))
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(settings.isGoalMetToday ? "Today's Goal Complete! ✓" : "Today's Goal: \(settings.todayReviewsCount) / \(settings.dailyStreakGoal) reviews")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.9))
+                                Spacer()
+                                Text("\(Int(settings.dailyGoalProgress * 100))%")
+                                    .font(.caption.monospacedDigit().weight(.bold))
+                                    .foregroundStyle(settings.colorTheme.highlightGold)
+                            }
+                            ProgressView(value: settings.dailyGoalProgress)
+                                .tint(settings.isGoalMetToday ? AppTheme.oliveSage : Color.orange)
+                                .scaleEffect(y: 1.3)
+                        }
+                    }
+                    .padding(18)
+                    .background(settings.colorTheme.cardGradient)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                    .listRowBackground(Color.clear)
+                }
+
+                // MARK: - Streak Goal & Saver Reminders
+                Section {
+                    Picker("Daily Streak Goal", selection: $bindableSettings.dailyStreakGoal) {
+                        ForEach(dailyGoalOptions, id: \.self) { goal in
+                            Text("\(goal) words / day").tag(goal)
+                        }
+                    }
+
+                    Toggle("Streak Saver Reminder", isOn: $bindableSettings.streakReminderEnabled)
+                        .onChange(of: settings.streakReminderEnabled) { _, _ in
+                            rescheduleStreakReminder()
+                        }
+
+                    if settings.streakReminderEnabled {
+                        DatePicker(
+                            "Reminder Time",
+                            selection: streakReminderTimeBinding,
+                            displayedComponents: .hourAndMinute
+                        )
+                    }
+                } header: {
+                    Text("Streak & Reminders")
+                } footer: {
+                    Text("If you haven't hit your daily goal yet, Kalam nudges you at your reminder time so you never lose your streak. Earn a Streak Freeze (🧊) every 7 days!")
+                }
+
+                // MARK: - Prize Vault (Unlockable Custom App Icons)
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 14) {
+                            ForEach(KalamAppIcon.allCases) { icon in
+                                let unlocked = icon.isUnlocked(longestStreak: settings.longestStreak, totalXP: settings.totalXP)
+                                let selected = settings.selectedAppIcon == icon
+
+                                Button {
+                                    Haptics.tap()
+                                    settings.applyAppIcon(icon) { error in
+                                        if let error {
+                                            statusBanner = error
+                                        } else {
+                                            statusBanner = "App icon switched to \(icon.displayName)!"
+                                        }
+                                    }
+                                } label: {
+                                    VStack(spacing: 6) {
+                                        ZStack {
+                                            Image(icon.previewImageName)
+                                                .resizable()
+                                                .scaledToFill()
+                                                .frame(width: 64, height: 64)
+                                                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                                .opacity(unlocked ? 1 : 0.42)
+                                                .overlay {
+                                                    if selected {
+                                                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                                            .stroke(settings.colorTheme.accentColor, lineWidth: 3)
+                                                    }
+                                                }
+
+                                            if !unlocked {
+                                                Image(systemName: "lock.fill")
+                                                    .font(.title3.weight(.bold))
+                                                    .foregroundStyle(.white)
+                                                    .shadow(color: .black.opacity(0.6), radius: 4)
+                                            } else if selected {
+                                                VStack {
+                                                    Spacer()
+                                                    HStack {
+                                                        Spacer()
+                                                        Image(systemName: "checkmark.circle.fill")
+                                                            .font(.caption)
+                                                            .foregroundStyle(.white, settings.colorTheme.accentColor)
+                                                            .padding(3)
+                                                    }
+                                                }
+                                                .frame(width: 64, height: 64)
+                                            }
+                                        }
+
+                                        Text(icon.displayName)
+                                            .font(.caption2.weight(selected ? .bold : .semibold))
+                                            .foregroundStyle(unlocked ? .primary : .secondary)
+                                            .lineLimit(1)
+
+                                        Text(unlocked ? (selected ? "Equipped" : "Unlocked") : icon.unlockDescription)
+                                            .font(.system(size: 9, weight: .medium))
+                                            .foregroundStyle(unlocked ? AppTheme.oliveSage : .secondary)
+                                            .multilineTextAlignment(.center)
+                                            .lineLimit(2)
+                                    }
+                                    .frame(width: 82)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 6)
+                    }
+                } header: {
+                    Text("Prize Vault • Custom App Icons")
+                } footer: {
+                    Text("Keep up your streak or earn XP from flashcards & dialogues to unlock custom Home Screen icons and exclusive themes below.")
+                }
+
                 // MARK: - Mastery Hero
                 Section {
                     VStack(spacing: 14) {
@@ -111,21 +283,37 @@ struct ProgressViewTab: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
                             ForEach(KalamColorTheme.allCases) { theme in
+                                let unlocked = theme.isUnlocked(longestStreak: settings.longestStreak, totalXP: settings.totalXP)
                                 let selected = settings.colorTheme == theme
                                 Button {
                                     Haptics.tap()
-                                    settings.colorTheme = theme
+                                    if unlocked {
+                                        settings.colorTheme = theme
+                                    } else {
+                                        statusBanner = "🔒 \(theme.displayName) unlocks at \(theme.unlockDescription)."
+                                    }
                                 } label: {
                                     VStack(spacing: 6) {
                                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                                             .fill(theme.cardGradient)
                                             .frame(width: 72, height: 48)
+                                            .opacity(unlocked ? 1 : 0.48)
+                                            .overlay {
+                                                if !unlocked {
+                                                    Image(systemName: "lock.fill")
+                                                        .font(.caption.weight(.bold))
+                                                        .foregroundStyle(.white)
+                                                        .shadow(color: .black.opacity(0.6), radius: 3)
+                                                }
+                                            }
                                             .overlay(alignment: .bottomTrailing) {
-                                                Circle()
-                                                    .fill(theme.accentColor)
-                                                    .frame(width: 18, height: 18)
-                                                    .overlay(Circle().stroke(.white, lineWidth: 2))
-                                                    .padding(5)
+                                                if unlocked {
+                                                    Circle()
+                                                        .fill(theme.accentColor)
+                                                        .frame(width: 18, height: 18)
+                                                        .overlay(Circle().stroke(.white, lineWidth: 2))
+                                                        .padding(5)
+                                                }
                                             }
                                             .overlay {
                                                 if selected {
@@ -138,8 +326,15 @@ struct ProgressViewTab: View {
                                             .font(.caption2.weight(selected ? .bold : .medium))
                                             .foregroundStyle(selected ? .primary : .secondary)
                                             .lineLimit(1)
+
+                                        if !unlocked {
+                                            Text(theme.unlockDescription)
+                                                .font(.system(size: 8.5, weight: .medium))
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
                                     }
-                                    .frame(width: 82)
+                                    .frame(width: 84)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -380,6 +575,26 @@ struct ProgressViewTab: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private func rescheduleStreakReminder() {
+        Task {
+            let granted = await NotificationManager.shared.rescheduleStreakReminder(
+                enabled: settings.streakReminderEnabled,
+                hour: settings.streakReminderHour,
+                minute: settings.streakReminderMinute,
+                currentStreak: settings.currentStreak,
+                goalMetToday: settings.isGoalMetToday,
+                remainingToday: settings.remainingForDailyGoal
+            )
+            if settings.streakReminderEnabled {
+                statusBanner = granted
+                    ? String(format: "Streak Saver reminder set for %02d:%02d.", settings.streakReminderHour, settings.streakReminderMinute)
+                    : "Notification permission denied. Enable it in iOS Settings."
+            } else {
+                statusBanner = "Streak Saver reminder turned off."
             }
         }
     }

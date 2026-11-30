@@ -21,6 +21,9 @@ struct WordEditorSheet: View {
     @State private var customCategory: String = ""
     @State private var useCustomCategory = false
     @State private var gender: WordGender
+    @State private var counterpartFranco: String
+    @State private var counterpartPronunciation: String
+    @State private var counterpartArabicScript: String
     @State private var audioFileName: String?
 
     @State private var autoCompleteStatus: String?
@@ -37,6 +40,9 @@ struct WordEditorSheet: View {
         _meaning = State(initialValue: wordToEdit?.meaning ?? "")
         _notes = State(initialValue: wordToEdit?.notes ?? "")
         _gender = State(initialValue: wordToEdit?.gender ?? .neutral)
+        _counterpartFranco = State(initialValue: wordToEdit?.counterpartFranco ?? "")
+        _counterpartPronunciation = State(initialValue: wordToEdit?.counterpartPronunciation ?? "")
+        _counterpartArabicScript = State(initialValue: wordToEdit?.counterpartArabicScript ?? "")
         _audioFileName = State(initialValue: wordToEdit?.audioFileName)
         _showAllDetails = State(initialValue: wordToEdit != nil)
 
@@ -257,6 +263,52 @@ struct WordEditorSheet: View {
                         .foregroundStyle(.white.opacity(0.92))
                         .multilineTextAlignment(.center)
                 }
+
+                if !counterpartFranco.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    HStack(spacing: 6) {
+                        Text(gender == .feminine ? "♂ Guy:" : "♀ Girl:")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(settings.colorTheme.highlightGold)
+                        Text(counterpartFranco)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                        if !counterpartPronunciation.isEmpty {
+                            Text("(\(counterpartPronunciation))")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.8))
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(.white.opacity(0.14))
+                    .clipShape(Capsule())
+                }
+
+                if !franco.isEmpty || !arabicScript.isEmpty {
+                    let previewTTSKey = "editor-preview-\(draftID.uuidString)"
+                    let speakingPreview = audioManager.isSpeakingTTS && audioManager.activeTTSKey == previewTTSKey
+                    Button {
+                        Haptics.tap()
+                        audioManager.speakArabic(
+                            arabicScript: arabicScript,
+                            franco: franco,
+                            key: previewTTSKey
+                        )
+                    } label: {
+                        Label(
+                            speakingPreview ? "Stop Preview" : "Hear Robot Pronunciation",
+                            systemImage: speakingPreview ? "stop.circle.fill" : "speaker.wave.2.fill"
+                        )
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(.white.opacity(0.18))
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 2)
+                }
             }
             .padding(18)
             .frame(maxWidth: .infinity)
@@ -374,6 +426,18 @@ struct WordEditorSheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
+                    Text(gender == .feminine ? "♂ Guy Version (Same Flashcard)" : "♀ Girl Version (Same Flashcard)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    TextField("Auto-filled opposite gender form (optional)", text: $counterpartFranco)
+                        .font(.system(size: settings.scaled(16)))
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(Color(.tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Notes & Context")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -417,6 +481,11 @@ struct WordEditorSheet: View {
             if gender == .neutral && suggestion.gender != .neutral {
                 gender = suggestion.gender
             }
+            if !suggestion.counterpartFranco.isEmpty {
+                counterpartFranco = suggestion.counterpartFranco
+                counterpartPronunciation = suggestion.counterpartPronunciation
+                counterpartArabicScript = suggestion.counterpartArabicScript
+            }
             if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !suggestion.notes.isEmpty {
                 notes = suggestion.notes
             }
@@ -440,6 +509,11 @@ struct WordEditorSheet: View {
             if gender == .neutral && auto.gender != .neutral {
                 gender = auto.gender
             }
+            if counterpartFranco.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !auto.counterpartFranco.isEmpty {
+                counterpartFranco = auto.counterpartFranco
+                counterpartPronunciation = auto.counterpartPronunciation
+                counterpartArabicScript = auto.counterpartArabicScript
+            }
             if !useCustomCategory && wordToEdit == nil && selectedCategory == WordCategory.greetings.rawValue {
                 selectedCategory = auto.category
             }
@@ -450,6 +524,13 @@ struct WordEditorSheet: View {
         let trimmedArabic = arabicScript.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedMeaning = meaning.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCounterpartFranco = counterpartFranco.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCounterpartPron = counterpartPronunciation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !trimmedCounterpartFranco.isEmpty
+            ? WordAutoCompleter.generatePronunciation(from: trimmedCounterpartFranco)
+            : counterpartPronunciation.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCounterpartArabic = counterpartArabicScript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !trimmedCounterpartFranco.isEmpty
+            ? WordAutoCompleter.arabicScriptForTTS(from: trimmedCounterpartFranco)
+            : counterpartArabicScript.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let wordToEdit {
             wordToEdit.franco = trimmedFranco
@@ -459,6 +540,9 @@ struct WordEditorSheet: View {
             wordToEdit.notes = trimmedNotes
             wordToEdit.category = resolvedCategory
             wordToEdit.gender = gender
+            wordToEdit.counterpartFranco = trimmedCounterpartFranco
+            wordToEdit.counterpartPronunciation = trimmedCounterpartPron
+            wordToEdit.counterpartArabicScript = trimmedCounterpartArabic
             wordToEdit.audioFileName = audioFileName
         } else {
             let newWord = VocabWord(
@@ -470,9 +554,13 @@ struct WordEditorSheet: View {
                 notes: trimmedNotes,
                 category: resolvedCategory,
                 gender: gender,
+                counterpartFranco: trimmedCounterpartFranco,
+                counterpartPronunciation: trimmedCounterpartPron,
+                counterpartArabicScript: trimmedCounterpartArabic,
                 audioFileName: audioFileName
             )
             modelContext.insert(newWord)
+            settings.recordPracticeActivity(xp: 10, countsTowardGoal: false)
         }
 
         try? modelContext.save()

@@ -193,6 +193,64 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         return (true, sent)
     }
 
+    /// Schedules daily evening Streak Saver reminders for the next 7 days,
+    /// skipping today automatically if the user already completed today's streak goal.
+    func rescheduleStreakReminder(
+        enabled: Bool,
+        hour: Int,
+        minute: Int,
+        currentStreak: Int,
+        goalMetToday: Bool,
+        remainingToday: Int
+    ) async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let existing = await center.pendingNotificationRequests()
+        let streakIDs = existing.map(\.identifier).filter { $0.hasPrefix("kalam.streak.") }
+        center.removePendingNotificationRequests(withIdentifiers: streakIDs)
+
+        guard enabled else { return true }
+        let granted = await requestPermission()
+        guard granted else { return false }
+
+        let calendar = Calendar.current
+        let now = Date()
+        let startOffset = goalMetToday ? 1 : 0
+
+        for dayOffset in startOffset..<(startOffset + 7) {
+            guard let targetDay = calendar.date(byAdding: .day, value: dayOffset, to: now) else { continue }
+            var comps = calendar.dateComponents([.year, .month, .day], from: targetDay)
+            comps.hour = hour
+            comps.minute = minute
+
+            guard let fireDate = calendar.date(from: comps), fireDate > now.addingTimeInterval(15) else {
+                continue
+            }
+
+            let content = UNMutableNotificationContent()
+            if dayOffset == 0 && currentStreak > 0 {
+                content.title = "🔥 Protect your \(currentStreak)-day Kalam streak!"
+                content.body = "Yalla! Just \(max(1, remainingToday)) quick word(s) left today to keep your streak alive and earn XP."
+            } else if currentStreak > 0 {
+                content.title = "🔥 Keep your \(currentStreak)-day streak going!"
+                content.body = "Take 2 minutes to practice Egyptian Arabic today and unlock custom app icons & themes."
+            } else {
+                content.title = "🇪🇬 Start a new Kalam streak today!"
+                content.body = "Yalla — review a few words to earn XP and start unlocking custom app icons."
+            }
+            content.sound = .default
+
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            let request = UNNotificationRequest(
+                identifier: "kalam.streak.\(dayOffset)",
+                content: content,
+                trigger: trigger
+            )
+            try? await center.add(request)
+        }
+
+        return true
+    }
+
     private func makeQuizContent(for word: VocabWord) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = "Kalam Quiz 🇪🇬"

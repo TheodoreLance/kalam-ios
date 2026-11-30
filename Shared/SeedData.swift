@@ -23,6 +23,8 @@ enum SeedData {
         }
 
         backfillStarterGendersIfNeeded(in: context)
+        upgradeStarterPronunciationsIfNeeded(in: context)
+        backfillStarterCounterpartsIfNeeded(in: context)
     }
 
     /// Ensures existing v1.0 databases automatically get Masculine/Feminine
@@ -47,6 +49,142 @@ enum SeedData {
         AppGroup.sharedDefaults.set(true, forKey: key)
     }
 
+    /// Upgrades starter word pronunciations on existing installs to the clearer
+    /// CAPS-stressed English phonetic guide, without overwriting custom user edits.
+    @MainActor
+    static func upgradeStarterPronunciationsIfNeeded(in context: ModelContext) {
+        let key = "kalam.database.upgradedPronunciations.v2"
+        guard !AppGroup.sharedDefaults.bool(forKey: key) else { return }
+
+        let lookup = Dictionary(
+            uniqueKeysWithValues: allEntries.map {
+                ($0.franco.lowercased().trimmingCharacters(in: .whitespacesAndNewlines), $0.pronunciation)
+            }
+        )
+
+        let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
+        var changed = false
+        for word in words {
+            let norm = word.franco.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let upgraded = lookup[norm] else { continue }
+            let current = word.pronunciation.trimmingCharacters(in: .whitespacesAndNewlines)
+            if current.isEmpty || legacyPronunciations[norm] == current {
+                word.pronunciation = upgraded
+                changed = true
+            }
+        }
+        if changed {
+            try? context.save()
+        }
+        AppGroup.sharedDefaults.set(true, forKey: key)
+    }
+
+    /// Previous v1.0–v1.1 starter pronunciations so we only auto-upgrade unmodified entries.
+    private static let legacyPronunciations: [String: String] = [
+        "7amdellah 3al salama": "Ham-del-lah al sa-la-ma",
+        "tewsaly bel salama": "Tew-sa-lee bel sa-la-ma",
+        "allah yesalemek": "Al-lah ye-sal-lem-ek",
+        "3amla eh": "Am-la eh",
+        "3amil eh": "Aa-mil eh",
+        "kefik": "Kay-fik",
+        "saba7 el kheir": "Sa-bah el khayr",
+        "el7amdulillah": "El-ham-du-lil-lah",
+        "shukran": "Shuk-ran",
+        "aywa": "Ay-wa",
+        "mashi": "Ma-shee",
+        "akeed": "A-keed",
+        "wana kaman": "Wa-na ka-man",
+        "na3eeman": "Na-ee-man",
+        "sa7a w hana": "Sa-ha wa ha-na",
+        "ana asif": "A-na aa-sif",
+        "ana ta3ban": "A-na ta-ban",
+        "malik": "Ma-lik",
+        "malak": "Ma-lak",
+        "enty gamila": "En-tee ga-mee-la",
+        "gamil": "Ga-meel",
+        "gamila": "Ga-mee-la",
+        "lateefa": "La-tee-fa",
+        "sanya": "San-ya",
+        "bravo": "Bra-vo",
+        "boosa": "Boo-sa",
+        "ba7ebik": "Ba-heb-ik",
+        "amira": "A-mee-ra",
+        "sa7bety": "Sah-be-tee",
+        "el bint dee magnoona": "El bint dee mag-noo-na",
+        "magnoon": "Mag-noon",
+        "yalla": "Yal-la",
+        "khalas": "Kha-las",
+        "bas": "Bas",
+        "kefaya": "Ke-fa-ya",
+        "ta3ala (m) / ta3ali (f)": "Ta-aa-la / Ta-aa-lee",
+        "ana raye7": "A-na ra-yeh",
+        "atkalem": "At-kal-lem",
+        "bat3alem": "Bat-al-lem",
+        "bashrab": "Bash-rab",
+        "bakol": "Ba-kol",
+        "momken": "Mom-ken",
+        "ras": "Ras",
+        "sha3r": "Sha-ar",
+        "3eyn": "Ayn",
+        "3eynein": "Ay-nayn",
+        "7awageb": "Ha-wa-geb",
+        "romoosh": "Ro-moosh",
+        "manakheer": "Ma-na-kheer",
+        "widn": "Widn",
+        "widan": "Wi-dan",
+        "khad": "Khad",
+        "bo2": "Bo'",
+        "shafayef": "Sha-fa-yef",
+        "senan": "Se-nan",
+        "shanab": "Sha-nab",
+        "da2n": "Da'n",
+        "ra2aba": "Ra-a-ba",
+        "eed": "Eed",
+        "akl": "Akl",
+        "el akl 7elw": "El akl helw",
+        "mayya": "May-ya",
+        "3eish": "Aysh",
+        "gibna": "Gib-na",
+        "gibna roomi": "Gib-na Roo-mee",
+        "laban": "La-ban",
+        "sokar": "Sok-kar",
+        "tamatem": "Ta-ma-tem",
+        "shokolata": "Sho-ko-la-ta",
+        "krema": "Kray-ma",
+        "erfa": "Er-fa",
+        "kobbaya": "Kob-ba-ya",
+        "shoka": "Sho-ka",
+        "ma3la2a": "Ma-la-a",
+        "2amees": "A-mees",
+        "bluza": "Bloo-za",
+        "bantalon": "Ban-ta-lon",
+        "gezma": "Gez-ma",
+        "jacket": "Ja-ket",
+        "sharab": "Sha-rab",
+        "7ala2": "Ha-la'",
+        "borneita": "Bor-nay-ta",
+        "ghata": "Gha-ta",
+        "makhadda": "Ma-khad-da",
+        "ragel": "Ra-gel",
+        "akh": "Akh",
+        "otta": "Ot-ta",
+        "2ird": "Ird",
+        "masr": "Masr",
+        "muslim": "Mus-lim",
+        "islam": "Is-lam",
+        "habel": "Ha-bel",
+        "feyn": "Fayn",
+        "eh": "Eh",
+        "3ashan": "A-shan",
+        "el": "El",
+        "w": "Wa / W",
+        "wel": "Wel",
+        "lel": "Lel",
+        "le": "Le",
+        "enaharda": "E-na-har-da",
+        "bokra": "Bok-ra"
+    ]
+
     static let starterGenderMap: [String: WordGender] = [
         "tewsaly bel salama": .feminine,
         "allah yesalemek": .feminine,
@@ -69,8 +207,63 @@ enum SeedData {
         "ta3ala (m) / ta3ali (f)": .both,
         "ana raye7": .masculine,
         "ragel": .masculine,
-        "akh": .masculine
+        "akh": .masculine,
+        "habel": .masculine
     ]
+
+    struct Counterpart {
+        let franco: String
+        let pronunciation: String
+        let arabicScript: String
+    }
+
+    /// Paired opposite-gender forms (Girl ↔ Guy) shown together on the same flashcard.
+    static let starterCounterpartMap: [String: Counterpart] = [
+        "tewsaly bel salama": Counterpart(franco: "Tewsal bel salama", pronunciation: "tow-SAHL bes-sah-LAH-mah", arabicScript: "توصل بالسلامة"),
+        "allah yesalemek": Counterpart(franco: "Allah yesalemak", pronunciation: "al-LAH yeh-sal-LEM-ak", arabicScript: "الله يسلمك"),
+        "3amla eh": Counterpart(franco: "3amil eh", pronunciation: "AA-mil ay", arabicScript: "عامل إيه"),
+        "3amil eh": Counterpart(franco: "3amla eh", pronunciation: "AM-lah ay", arabicScript: "عاملة إيه"),
+        "kefik": Counterpart(franco: "Kefak", pronunciation: "KAY-fak", arabicScript: "كيفك"),
+        "ana asif": Counterpart(franco: "Ana asfa", pronunciation: "AH-nah AS-fah", arabicScript: "أنا آسفة"),
+        "ana ta3ban": Counterpart(franco: "Ana ta3bana", pronunciation: "AH-nah tah-BAH-nah", arabicScript: "أنا تعبانة"),
+        "malik": Counterpart(franco: "Malak", pronunciation: "MAH-lak", arabicScript: "مالك"),
+        "malak": Counterpart(franco: "Malik", pronunciation: "MAH-lik", arabicScript: "مالك"),
+        "enty gamila": Counterpart(franco: "Enta gamil", pronunciation: "EN-tah gah-MEEL", arabicScript: "إنت جميل"),
+        "gamil": Counterpart(franco: "Gamila", pronunciation: "gah-MEE-lah", arabicScript: "جميلة"),
+        "gamila": Counterpart(franco: "Gamil", pronunciation: "gah-MEEL", arabicScript: "جميل"),
+        "lateefa": Counterpart(franco: "Lateef", pronunciation: "lah-TEEF", arabicScript: "لطيف"),
+        "ba7ebik": Counterpart(franco: "Ba7ebak", pronunciation: "bah-HEB-bak", arabicScript: "بحبك"),
+        "sa7bety": Counterpart(franco: "Sa7bi", pronunciation: "SAH-bee", arabicScript: "صاحبي"),
+        "magnoon": Counterpart(franco: "Magnoona", pronunciation: "mag-NOO-nah", arabicScript: "مجنونة"),
+        "ana raye7": Counterpart(franco: "Ana ray7a", pronunciation: "AH-nah RAY-hah", arabicScript: "أنا رايحة"),
+        "habel": Counterpart(franco: "Habla", pronunciation: "HAB-lah", arabicScript: "هبلة")
+    ]
+
+    /// Automatically pairs Girl & Guy forms onto existing starter flashcards without overwriting custom edits.
+    @MainActor
+    static func backfillStarterCounterpartsIfNeeded(in context: ModelContext) {
+        let key = "kalam.database.backfilledCounterparts.v1"
+        guard !AppGroup.sharedDefaults.bool(forKey: key) else { return }
+
+        let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
+        var changed = false
+        for word in words where !word.hasCounterpart {
+            let norm = word.franco.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            if let pair = starterCounterpartMap[norm] {
+                word.counterpartFranco = pair.franco
+                word.counterpartPronunciation = pair.pronunciation
+                word.counterpartArabicScript = pair.arabicScript
+                if word.gender == .neutral, let g = starterGenderMap[norm] {
+                    word.gender = g
+                }
+                changed = true
+            }
+        }
+        if changed {
+            try? context.save()
+        }
+        AppGroup.sharedDefaults.set(true, forKey: key)
+    }
 
     /// Re-adds any missing starter words without overwriting custom edits or recordings.
     @MainActor
@@ -82,13 +275,18 @@ enum SeedData {
         for entry in allEntries {
             let key = entry.franco.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             if !existingKeys.contains(key) {
+                let pair = starterCounterpartMap[key]
                 let word = VocabWord(
                     franco: entry.franco,
                     pronunciation: entry.pronunciation,
                     arabicScript: entry.arabicScript,
                     meaning: entry.meaning,
                     notes: entry.notes,
-                    category: entry.category.rawValue
+                    category: entry.category.rawValue,
+                    gender: starterGenderMap[key] ?? .neutral,
+                    counterpartFranco: pair?.franco ?? "",
+                    counterpartPronunciation: pair?.pronunciation ?? "",
+                    counterpartArabicScript: pair?.arabicScript ?? ""
                 )
                 context.insert(word)
                 added += 1
@@ -102,6 +300,8 @@ enum SeedData {
     private static func insertAllSeedWords(into context: ModelContext) {
         let baseDate = Date()
         for (index, entry) in allEntries.enumerated() {
+            let key = entry.franco.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            let pair = starterCounterpartMap[key]
             let word = VocabWord(
                 franco: entry.franco,
                 pronunciation: entry.pronunciation,
@@ -109,6 +309,10 @@ enum SeedData {
                 meaning: entry.meaning,
                 notes: entry.notes,
                 category: entry.category.rawValue,
+                gender: starterGenderMap[key] ?? .neutral,
+                counterpartFranco: pair?.franco ?? "",
+                counterpartPronunciation: pair?.pronunciation ?? "",
+                counterpartArabicScript: pair?.arabicScript ?? "",
                 createdAt: baseDate.addingTimeInterval(Double(-index))
             )
             context.insert(word)
@@ -116,51 +320,53 @@ enum SeedData {
         try? context.save()
     }
 
+    // CAPS = stressed syllable; ' = quick glottal pause (like "uh-oh");
+    // "ay" = as in "say"; "ah" = as in "father"; "ee" = as in "see"; "oo" = as in "moon".
     static let allEntries: [Entry] = [
         // MARK: - Greetings & Common Phrases
         Entry(
             franco: "7amdellah 3al salama",
-            pronunciation: "Ham-del-lah al sa-la-ma",
+            pronunciation: "ham-DEL-lah as-sah-LAH-mah",
             arabicScript: "الحمد لله على السلامة",
             meaning: "Welcome back / glad you arrived safely",
-            notes: "For when someone travels 😚",
+            notes: "For when someone travels 😚 (the 'l' in 3al blends into 's': as-sah-LAH-mah)",
             category: .greetings
         ),
         Entry(
             franco: "Tewsaly bel salama",
-            pronunciation: "Tew-sa-lee bel sa-la-ma",
+            pronunciation: "tow-SAH-lee bes-sah-LAH-mah",
             arabicScript: "توصلي بالسلامة",
             meaning: "Arrive safely (to a female)",
-            notes: "Said before someone travels",
+            notes: "Said before someone travels ('tow' rhymes with 'go')",
             category: .greetings
         ),
         Entry(
             franco: "Allah yesalemek",
-            pronunciation: "Al-lah ye-sal-lem-ek",
+            pronunciation: "al-LAH yeh-sal-LEM-ek",
             arabicScript: "الله يسلمك",
             meaning: "May God keep you safe",
-            notes: "Response to travel/safety wishes 🙃",
+            notes: "Response to travel/safety wishes 🙃 (to a guy: Allah yesalemak)",
             category: .greetings
         ),
         Entry(
             franco: "3amla eh",
-            pronunciation: "Am-la eh",
+            pronunciation: "AM-lah ay",
             arabicScript: "عاملة إيه",
             meaning: "How are you? (girl)",
-            notes: "Egyptian Arabic (feminine)",
+            notes: "Egyptian Arabic (feminine) — 'eh' sounds like 'ay' in 'say'",
             category: .greetings
         ),
         Entry(
             franco: "3amil eh",
-            pronunciation: "Aa-mil eh",
+            pronunciation: "AA-mil ay",
             arabicScript: "عامل إيه",
             meaning: "How are you? (guy)",
-            notes: "Egyptian Arabic (masculine)",
+            notes: "Egyptian Arabic (masculine) — 'eh' sounds like 'ay' in 'say'",
             category: .greetings
         ),
         Entry(
             franco: "Kefik",
-            pronunciation: "Kay-fik",
+            pronunciation: "KAY-fik",
             arabicScript: "كيفك",
             meaning: "How are you?",
             notes: "Typically Levantine; Egyptians use 3amla eh",
@@ -168,39 +374,39 @@ enum SeedData {
         ),
         Entry(
             franco: "Saba7 el kheir",
-            pronunciation: "Sa-bah el khayr",
+            pronunciation: "sah-BAH el-khayr",
             arabicScript: "صباح الخير",
             meaning: "Good morning",
-            notes: "",
+            notes: "kh = raspy 'ch' like Bach; reply is Saba7 el noor (sah-BAH en-NOOR)",
             category: .greetings
         ),
         Entry(
             franco: "El7amdulillah",
-            pronunciation: "El-ham-du-lil-lah",
+            pronunciation: "el-HAM-doo-lil-LAH",
             arabicScript: "الحمد لله",
             meaning: "Thank God / doing well",
-            notes: "(Ehmdilallah)",
+            notes: "In fast casual Egyptian it often sounds like 'el-ham-de-LAH'",
             category: .greetings
         ),
         Entry(
             franco: "Shukran",
-            pronunciation: "Shuk-ran",
+            pronunciation: "SHUK-rahn",
             arabicScript: "شكراً",
             meaning: "Thank you",
-            notes: "",
+            notes: "'Shuk' rhymes with 'book'",
             category: .greetings
         ),
         Entry(
             franco: "Aywa",
-            pronunciation: "Ay-wa",
+            pronunciation: "AY-wah",
             arabicScript: "أيوه",
             meaning: "Exactly / yeah",
-            notes: "",
+            notes: "'Ay' rhymes with 'eye'",
             category: .greetings
         ),
         Entry(
             franco: "Mashi",
-            pronunciation: "Ma-shee",
+            pronunciation: "MAH-shee",
             arabicScript: "ماشي",
             meaning: "Okay",
             notes: "",
@@ -208,7 +414,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Akeed",
-            pronunciation: "A-keed",
+            pronunciation: "ah-KEED",
             arabicScript: "أكيد",
             meaning: "Definitely",
             notes: "",
@@ -216,7 +422,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Wana kaman",
-            pronunciation: "Wa-na ka-man",
+            pronunciation: "WAH-nah kah-MAHN",
             arabicScript: "وأنا كمان",
             meaning: "Me too",
             notes: "",
@@ -224,7 +430,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Na3eeman",
-            pronunciation: "Na-ee-man",
+            pronunciation: "nah-EE-mahn",
             arabicScript: "نعيماً",
             meaning: "Looking fresh / blessing",
             notes: "Said after a haircut or shower",
@@ -232,7 +438,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Sa7a w hana",
-            pronunciation: "Sa-ha wa ha-na",
+            pronunciation: "SAH-hah weh HAH-nah",
             arabicScript: "صحة وهنا",
             meaning: "Bon appétit / health and happiness",
             notes: "Said when someone's eating",
@@ -240,65 +446,65 @@ enum SeedData {
         ),
         Entry(
             franco: "Ana asif",
-            pronunciation: "A-na aa-sif",
+            pronunciation: "AH-nah AA-sif",
             arabicScript: "أنا آسف",
             meaning: "I'm sorry",
-            notes: "",
+            notes: "Female speaker says: Ana asfa (AH-nah AS-fah)",
             category: .greetings
         ),
         Entry(
             franco: "Ana ta3ban",
-            pronunciation: "A-na ta-ban",
+            pronunciation: "AH-nah tah-BAHN",
             arabicScript: "أنا تعبان",
             meaning: "I'm tired",
-            notes: "",
+            notes: "Female speaker says: Ana ta3bana (AH-nah tah-BAH-nah)",
             category: .greetings
         ),
         Entry(
             franco: "Malik",
-            pronunciation: "Ma-lik",
+            pronunciation: "MAH-lik",
             arabicScript: "مالك",
             meaning: "What's wrong? (woman)",
-            notes: "Feminine form",
+            notes: "Feminine form — ends with '-lik' (rhymes with 'lick')",
             category: .greetings
         ),
         Entry(
             franco: "Malak",
-            pronunciation: "Ma-lak",
+            pronunciation: "MAH-lak",
             arabicScript: "مالك",
             meaning: "What's wrong? (man)",
-            notes: "Masculine form",
+            notes: "Masculine form — ends with '-lak' (rhymes with 'back')",
             category: .greetings
         ),
 
         // MARK: - Compliments & Romance
         Entry(
             franco: "Enty gamila",
-            pronunciation: "En-tee ga-mee-la",
+            pronunciation: "EN-tee gah-MEE-lah",
             arabicScript: "إنتي جميلة",
             meaning: "You're beautiful",
-            notes: "",
+            notes: "Hard G like 'go'",
             category: .romance
         ),
         Entry(
             franco: "Gamil",
-            pronunciation: "Ga-meel",
+            pronunciation: "gah-MEEL",
             arabicScript: "جميل",
             meaning: "Beautiful / handsome (male)",
-            notes: "Masculine form",
+            notes: "Masculine form (hard G like 'go')",
             category: .romance
         ),
         Entry(
             franco: "Gamila",
-            pronunciation: "Ga-mee-la",
+            pronunciation: "gah-MEE-lah",
             arabicScript: "جميلة",
             meaning: "Beautiful (female)",
-            notes: "Feminine form",
+            notes: "Feminine form (hard G like 'go')",
             category: .romance
         ),
         Entry(
             franco: "Lateefa",
-            pronunciation: "La-tee-fa",
+            pronunciation: "lah-TEE-fah",
             arabicScript: "لطيفة",
             meaning: "Cute / nice",
             notes: "",
@@ -306,15 +512,15 @@ enum SeedData {
         ),
         Entry(
             franco: "Sanya",
-            pronunciation: "San-ya",
+            pronunciation: "SAHN-yah",
             arabicScript: "ثانية",
             meaning: "One second / brilliant (note)",
-            notes: "In Egyptian Arabic, \"sanya\" means \"one second\" — for brilliant/smart, use Shater (m) / Shatra (f)",
+            notes: "In Egyptian Arabic, \"sanya\" means \"one second\" — for brilliant/smart, use Shater (SHA-ter, m) / Shatra (SHAHT-rah, f)",
             category: .romance
         ),
         Entry(
             franco: "Bravo",
-            pronunciation: "Bra-vo",
+            pronunciation: "BRAH-voh",
             arabicScript: "برافو",
             meaning: "Good job",
             notes: "",
@@ -322,7 +528,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Boosa",
-            pronunciation: "Boo-sa",
+            pronunciation: "BOO-sah",
             arabicScript: "بوسة",
             meaning: "Kiss",
             notes: "",
@@ -330,15 +536,15 @@ enum SeedData {
         ),
         Entry(
             franco: "Ba7ebik",
-            pronunciation: "Ba-heb-ik",
+            pronunciation: "bah-HEB-bik",
             arabicScript: "بحبك",
             meaning: "I love you (to a female)",
-            notes: "",
+            notes: "Double the 'b' slightly; to a guy: Ba7ebak (bah-HEB-bak)",
             category: .romance
         ),
         Entry(
             franco: "Amira",
-            pronunciation: "A-mee-ra",
+            pronunciation: "ah-MEE-rah",
             arabicScript: "أميرة",
             meaning: "Princess",
             notes: "",
@@ -346,33 +552,33 @@ enum SeedData {
         ),
         Entry(
             franco: "Sa7bety",
-            pronunciation: "Sah-be-tee",
+            pronunciation: "sah-BEH-tee",
             arabicScript: "صاحبتي",
             meaning: "Girlfriend",
-            notes: "",
+            notes: "Breathy 'h' in 'sah'",
             category: .romance
         ),
         Entry(
             franco: "El bint dee magnoona",
-            pronunciation: "El bint dee mag-noo-na",
+            pronunciation: "el-BINT dee mag-NOO-nah",
             arabicScript: "البنت دي مجنونة",
             meaning: "This girl is crazy",
-            notes: "",
+            notes: "Hard G in 'mag-NOO-nah'",
             category: .romance
         ),
         Entry(
             franco: "Magnoon",
-            pronunciation: "Mag-noon",
+            pronunciation: "mag-NOON",
             arabicScript: "مجنون",
             meaning: "Crazy (boy / male)",
-            notes: "",
+            notes: "Hard G like 'magnet'",
             category: .romance
         ),
 
         // MARK: - Actions & Directions
         Entry(
             franco: "Yalla",
-            pronunciation: "Yal-la",
+            pronunciation: "YAH-lah",
             arabicScript: "يلا",
             meaning: "Let's go",
             notes: "",
@@ -380,23 +586,23 @@ enum SeedData {
         ),
         Entry(
             franco: "Khalas",
-            pronunciation: "Kha-las",
+            pronunciation: "khah-LAHS",
             arabicScript: "خلاص",
             meaning: "Enough / done",
-            notes: "",
+            notes: "kh = raspy 'ch' like Bach",
             category: .actions
         ),
         Entry(
             franco: "Bas",
-            pronunciation: "Bas",
+            pronunciation: "bahss",
             arabicScript: "بس",
             meaning: "Stop / just",
-            notes: "",
+            notes: "Rhymes with 'bus'",
             category: .actions
         ),
         Entry(
             franco: "Kefaya",
-            pronunciation: "Ke-fa-ya",
+            pronunciation: "keh-FAH-yah",
             arabicScript: "كفاية",
             meaning: "Stop, enough",
             notes: "",
@@ -404,7 +610,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Ta3ala (m) / Ta3ali (f)",
-            pronunciation: "Ta-aa-la / Ta-aa-lee",
+            pronunciation: "tah-AA-lah / tah-AA-lee",
             arabicScript: "تعالى / تعالي",
             meaning: "Come",
             notes: "Ta3ala (masculine), Ta3ali (feminine)",
@@ -412,15 +618,15 @@ enum SeedData {
         ),
         Entry(
             franco: "Ana raye7",
-            pronunciation: "A-na ra-yeh",
+            pronunciation: "AH-nah RAH-yeh",
             arabicScript: "أنا رايح",
             meaning: "I'm going",
-            notes: "",
+            notes: "Female speaker says: Ana ray7a (AH-nah RAY-hah)",
             category: .actions
         ),
         Entry(
             franco: "Atkalem",
-            pronunciation: "At-kal-lem",
+            pronunciation: "at-KAL-lem",
             arabicScript: "أتكلم",
             meaning: "To speak",
             notes: "",
@@ -428,15 +634,15 @@ enum SeedData {
         ),
         Entry(
             franco: "Bat3alem",
-            pronunciation: "Bat-al-lem",
+            pronunciation: "bat-AL-lem",
             arabicScript: "بتعلم",
             meaning: "Learning / I'm learning",
-            notes: "",
+            notes: "3 = deep throat 'A' on AL",
             category: .actions
         ),
         Entry(
             franco: "Bashrab",
-            pronunciation: "Bash-rab",
+            pronunciation: "BASH-rahb",
             arabicScript: "بشرب",
             meaning: "I drink",
             notes: "",
@@ -444,15 +650,15 @@ enum SeedData {
         ),
         Entry(
             franco: "Bakol",
-            pronunciation: "Ba-kol",
+            pronunciation: "BAH-kohl",
             arabicScript: "باكل",
             meaning: "I eat",
-            notes: "",
+            notes: "'kohl' rhymes with 'coal'",
             category: .actions
         ),
         Entry(
             franco: "Momken",
-            pronunciation: "Mom-ken",
+            pronunciation: "MOM-kin",
             arabicScript: "ممكن",
             meaning: "Can / possible",
             notes: "",
@@ -462,47 +668,47 @@ enum SeedData {
         // MARK: - Body Parts
         Entry(
             franco: "Ras",
-            pronunciation: "Ras",
+            pronunciation: "rahss",
             arabicScript: "راس",
             meaning: "Head",
-            notes: "",
+            notes: "Rhymes with 'moss'",
             category: .bodyParts
         ),
         Entry(
             franco: "Sha3r",
-            pronunciation: "Sha-ar",
+            pronunciation: "SHAH-ar",
             arabicScript: "شعر",
             meaning: "Hair",
-            notes: "",
+            notes: "Said smoothly in almost one beat with a slight throat catch",
             category: .bodyParts
         ),
         Entry(
             franco: "3eyn",
-            pronunciation: "Ayn",
+            pronunciation: "ayn",
             arabicScript: "عين",
             meaning: "Eye",
-            notes: "",
+            notes: "Rhymes with 'pain', starting from the back of the throat",
             category: .bodyParts
         ),
         Entry(
             franco: "3eynein",
-            pronunciation: "Ay-nayn",
+            pronunciation: "eh-NAYN",
             arabicScript: "عينين",
             meaning: "Eyes",
-            notes: "",
+            notes: "'nayn' rhymes with 'rain'",
             category: .bodyParts
         ),
         Entry(
             franco: "7awageb",
-            pronunciation: "Ha-wa-geb",
+            pronunciation: "hah-WAH-gib",
             arabicScript: "حواجب",
             meaning: "Eyebrows",
-            notes: "",
+            notes: "Hard G like 'give'",
             category: .bodyParts
         ),
         Entry(
             franco: "Romoosh",
-            pronunciation: "Ro-moosh",
+            pronunciation: "roh-MOOSH",
             arabicScript: "رموش",
             meaning: "Eyelash / eyelashes",
             notes: "",
@@ -510,23 +716,23 @@ enum SeedData {
         ),
         Entry(
             franco: "Manakheer",
-            pronunciation: "Ma-na-kheer",
+            pronunciation: "mah-nah-KHEER",
             arabicScript: "مناخير",
             meaning: "Nose",
-            notes: "",
+            notes: "kh = raspy 'ch' like Bach",
             category: .bodyParts
         ),
         Entry(
             franco: "Widn",
-            pronunciation: "Widn",
+            pronunciation: "widn",
             arabicScript: "ودن",
             meaning: "Ear",
-            notes: "",
+            notes: "Like 'hidden' without the 'h' — quick 'wid-n'",
             category: .bodyParts
         ),
         Entry(
             franco: "Widan",
-            pronunciation: "Wi-dan",
+            pronunciation: "weh-DAHN",
             arabicScript: "ودان",
             meaning: "Ears",
             notes: "",
@@ -534,23 +740,23 @@ enum SeedData {
         ),
         Entry(
             franco: "Khad",
-            pronunciation: "Khad",
+            pronunciation: "khahd",
             arabicScript: "خد",
             meaning: "Cheek",
-            notes: "",
+            notes: "kh = raspy 'ch' like Bach + 'ahd'",
             category: .bodyParts
         ),
         Entry(
             franco: "Bo2",
-            pronunciation: "Bo'",
+            pronunciation: "bo'",
             arabicScript: "بُق",
             meaning: "Mouth",
-            notes: "The \"2\" represents a glottal stop, like the pause in \"uh-oh\"",
+            notes: "Rhymes with 'book' without the k — end with a quick pause like 'uh-oh'",
             category: .bodyParts
         ),
         Entry(
             franco: "Shafayef",
-            pronunciation: "Sha-fa-yef",
+            pronunciation: "shah-FAH-yef",
             arabicScript: "شفايف",
             meaning: "Lips",
             notes: "",
@@ -558,7 +764,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Senan",
-            pronunciation: "Se-nan",
+            pronunciation: "seh-NAHN",
             arabicScript: "سنان",
             meaning: "Teeth",
             notes: "",
@@ -566,7 +772,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Shanab",
-            pronunciation: "Sha-nab",
+            pronunciation: "SHAH-nahb",
             arabicScript: "شنب",
             meaning: "Moustache",
             notes: "",
@@ -574,81 +780,81 @@ enum SeedData {
         ),
         Entry(
             franco: "Da2n",
-            pronunciation: "Da'n",
+            pronunciation: "da'n",
             arabicScript: "دقن",
             meaning: "Chin",
-            notes: "",
+            notes: "'dah' + quick pause (uh-oh) + 'n'",
             category: .bodyParts
         ),
         Entry(
             franco: "Ra2aba",
-            pronunciation: "Ra-a-ba",
+            pronunciation: "RAH-'ah-bah",
             arabicScript: "رقبة",
             meaning: "Neck",
-            notes: "",
+            notes: "Quick glottal pause between RAH and ah",
             category: .bodyParts
         ),
         Entry(
             franco: "Eed",
-            pronunciation: "Eed",
+            pronunciation: "eed",
             arabicScript: "إيد",
             meaning: "Hand",
-            notes: "",
+            notes: "Rhymes with 'need'",
             category: .bodyParts
         ),
 
         // MARK: - Food & Drink
         Entry(
             franco: "Akl",
-            pronunciation: "Akl",
+            pronunciation: "ahkl",
             arabicScript: "أكل",
             meaning: "Food",
-            notes: "",
+            notes: "Like 'buckle' without the 'b'",
             category: .food
         ),
         Entry(
             franco: "El akl 7elw",
-            pronunciation: "El akl helw",
+            pronunciation: "el-AHKL helw",
             arabicScript: "الأكل حلو",
             meaning: "The food is delicious",
-            notes: "Food compliment",
+            notes: "Food compliment ('helw' = 'hel-oo' said fast)",
             category: .food
         ),
         Entry(
             franco: "Mayya",
-            pronunciation: "May-ya",
+            pronunciation: "MY-yah",
             arabicScript: "مية",
             meaning: "Water",
-            notes: "",
+            notes: "Sounds like the name 'Maya'",
             category: .food
         ),
         Entry(
             franco: "3eish",
-            pronunciation: "Aysh",
+            pronunciation: "aysh",
             arabicScript: "عيش",
             meaning: "Bread",
-            notes: "Work on pronunciation",
+            notes: "Sounds like 'ay' (as in say) + 'sh', from the back of the throat",
             category: .food
         ),
         Entry(
             franco: "Gibna",
-            pronunciation: "Gib-na",
+            pronunciation: "GIB-nah",
             arabicScript: "جبنة",
             meaning: "Cheese",
-            notes: "",
+            notes: "Hard G like 'give'",
             category: .food
         ),
         Entry(
             franco: "Gibna Roomi",
-            pronunciation: "Gib-na Roo-mee",
+            pronunciation: "GIB-nah ROO-mee",
             arabicScript: "جبنة رومي",
             meaning: "Roomi cheese",
-            notes: "Classic Egyptian aged cheese",
+            notes: "Classic Egyptian aged cheese (hard G)",
             category: .food
         ),
         Entry(
             franco: "Laban",
-            pronunciation: "La-ban",
+            pronunciation: "LAH-bahn",
             arabicScript: "لبن",
             meaning: "Milk",
             notes: "",
@@ -656,15 +862,15 @@ enum SeedData {
         ),
         Entry(
             franco: "Sokar",
-            pronunciation: "Sok-kar",
+            pronunciation: "SOK-kar",
             arabicScript: "سكر",
             meaning: "Sugar",
-            notes: "",
+            notes: "'SOK' rhymes with 'sock'",
             category: .food
         ),
         Entry(
             franco: "Tamatem",
-            pronunciation: "Ta-ma-tem",
+            pronunciation: "tah-MAH-tem",
             arabicScript: "طماطم",
             meaning: "Tomato",
             notes: "",
@@ -672,7 +878,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Shokolata",
-            pronunciation: "Sho-ko-la-ta",
+            pronunciation: "sho-ko-LAH-tah",
             arabicScript: "شوكولاتة",
             meaning: "Chocolate",
             notes: "",
@@ -680,23 +886,23 @@ enum SeedData {
         ),
         Entry(
             franco: "Krema",
-            pronunciation: "Kray-ma",
+            pronunciation: "keh-REE-mah",
             arabicScript: "كريمة",
             meaning: "Cream / crema",
-            notes: "",
+            notes: "Also sometimes said 'KRAY-mah'",
             category: .food
         ),
         Entry(
             franco: "Erfa",
-            pronunciation: "Er-fa",
+            pronunciation: "ER-fah",
             arabicScript: "قرفة",
             meaning: "Cinnamon",
-            notes: "",
+            notes: "'ER' sounds like 'air'",
             category: .food
         ),
         Entry(
             franco: "Kobbaya",
-            pronunciation: "Kob-ba-ya",
+            pronunciation: "kob-BAH-yah",
             arabicScript: "كوباية",
             meaning: "Cup",
             notes: "",
@@ -704,25 +910,25 @@ enum SeedData {
         ),
         Entry(
             franco: "Shoka",
-            pronunciation: "Sho-ka",
+            pronunciation: "SHOH-kah",
             arabicScript: "شوكة",
             meaning: "Fork",
-            notes: "",
+            notes: "'SHOH' rhymes with 'show'",
             category: .food
         ),
         Entry(
             franco: "Ma3la2a",
-            pronunciation: "Ma-la-a",
+            pronunciation: "mah-LAH-'ah",
             arabicScript: "معلقة",
             meaning: "Spoon",
-            notes: "",
+            notes: "Quick glottal pause before the final 'ah'",
             category: .food
         ),
 
         // MARK: - Clothing & Items
         Entry(
             franco: "2amees",
-            pronunciation: "A-mees",
+            pronunciation: "ah-MEESS",
             arabicScript: "قميص",
             meaning: "Button-up shirt",
             notes: "",
@@ -730,7 +936,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Bluza",
-            pronunciation: "Bloo-za",
+            pronunciation: "BLOO-zah",
             arabicScript: "بلوزة",
             meaning: "Blouse",
             notes: "",
@@ -738,23 +944,23 @@ enum SeedData {
         ),
         Entry(
             franco: "Bantalon",
-            pronunciation: "Ban-ta-lon",
+            pronunciation: "bahn-tah-LOHN",
             arabicScript: "بنطلون",
             meaning: "Pants",
-            notes: "",
+            notes: "'LOHN' rhymes with 'loan'",
             category: .clothing
         ),
         Entry(
             franco: "Gezma",
-            pronunciation: "Gez-ma",
+            pronunciation: "GAZ-mah",
             arabicScript: "جزمة",
             meaning: "Shoes",
-            notes: "",
+            notes: "Hard G like 'gas'",
             category: .clothing
         ),
         Entry(
             franco: "Jacket",
-            pronunciation: "Ja-ket",
+            pronunciation: "JAH-ket",
             arabicScript: "جاكيت",
             meaning: "Jacket",
             notes: "Borrowed English word, keeps the J sound",
@@ -762,7 +968,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Sharab",
-            pronunciation: "Sha-rab",
+            pronunciation: "shah-RAHB",
             arabicScript: "شراب",
             meaning: "Socks",
             notes: "",
@@ -770,81 +976,81 @@ enum SeedData {
         ),
         Entry(
             franco: "7ala2",
-            pronunciation: "Ha-la'",
+            pronunciation: "HAH-lah'",
             arabicScript: "حلق",
             meaning: "Piercing / earring",
-            notes: "",
+            notes: "Ends with a quick glottal stop",
             category: .clothing
         ),
         Entry(
             franco: "Borneita",
-            pronunciation: "Bor-nay-ta",
+            pronunciation: "bor-NAY-tah",
             arabicScript: "برنيطة",
             meaning: "Hat",
-            notes: "",
+            notes: "'NAY' rhymes with 'say'",
             category: .clothing
         ),
         Entry(
             franco: "Ghata",
-            pronunciation: "Gha-ta",
+            pronunciation: "GHAH-tah",
             arabicScript: "غطا",
             meaning: "Blanket",
-            notes: "\"Gh\" is a gargling R sound in the back of the throat",
+            notes: "\"Gh\" is a gargling French R sound in the back of the throat",
             category: .clothing
         ),
         Entry(
             franco: "Makhadda",
-            pronunciation: "Ma-khad-da",
+            pronunciation: "mah-KHAH-dah",
             arabicScript: "مخدة",
             meaning: "Pillow",
-            notes: "Makhadda = pillow; Melaaya (ملاية) = bedsheet",
+            notes: "Makhadda = pillow; Melaaya (meh-LAH-yah / ملاية) = bedsheet",
             category: .clothing
         ),
 
         // MARK: - People, Animals & Places
         Entry(
             franco: "Ragel",
-            pronunciation: "Ra-gel",
+            pronunciation: "RAH-gil",
             arabicScript: "راجل",
             meaning: "Man",
-            notes: "",
+            notes: "Hard G like 'gill'",
             category: .peoplePlaces
         ),
         Entry(
             franco: "Akh",
-            pronunciation: "Akh",
+            pronunciation: "ahkh",
             arabicScript: "أخ",
             meaning: "Brother",
-            notes: "",
+            notes: "kh = raspy 'ch' like Bach",
             category: .peoplePlaces
         ),
         Entry(
             franco: "Otta",
-            pronunciation: "Ot-ta",
+            pronunciation: "OT-tah",
             arabicScript: "قطة",
             meaning: "Cat",
-            notes: "",
+            notes: "'OT' rhymes with 'hot'",
             category: .peoplePlaces
         ),
         Entry(
             franco: "2ird",
-            pronunciation: "Ird",
+            pronunciation: "erd",
             arabicScript: "قرد",
             meaning: "Monkey",
-            notes: "",
+            notes: "Like 'aired' said quickly with a crisp start",
             category: .peoplePlaces
         ),
         Entry(
             franco: "Masr",
-            pronunciation: "Masr",
+            pronunciation: "mahsr",
             arabicScript: "مصر",
             meaning: "Egypt",
-            notes: "",
+            notes: "Like 'moss' + quick 'r'",
             category: .peoplePlaces
         ),
         Entry(
             franco: "Muslim",
-            pronunciation: "Mus-lim",
+            pronunciation: "MOS-lim",
             arabicScript: "مسلم",
             meaning: "Muslim",
             notes: "",
@@ -852,7 +1058,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Islam",
-            pronunciation: "Is-lam",
+            pronunciation: "is-LAHM",
             arabicScript: "إسلام",
             meaning: "Islam",
             notes: "",
@@ -860,33 +1066,33 @@ enum SeedData {
         ),
         Entry(
             franco: "Habel",
-            pronunciation: "Ha-bel",
+            pronunciation: "HAH-bel",
             arabicScript: "هابل",
             meaning: "Silly",
-            notes: "",
+            notes: "In Egyptian Arabic, 'silly/goofy' is also Ahbal (AH-bal, m) / Habla (HAB-lah, f)",
             category: .peoplePlaces
         ),
 
         // MARK: - Grammar, Time & Connectors
         Entry(
             franco: "Feyn",
-            pronunciation: "Fayn",
+            pronunciation: "fayn",
             arabicScript: "فين",
             meaning: "Where",
-            notes: "",
+            notes: "Rhymes with 'rain'",
             category: .grammar
         ),
         Entry(
             franco: "Eh",
-            pronunciation: "Eh",
+            pronunciation: "ay",
             arabicScript: "إيه",
             meaning: "What",
-            notes: "",
+            notes: "Rhymes with 'say' (not 'meh')",
             category: .grammar
         ),
         Entry(
             franco: "3ashan",
-            pronunciation: "A-shan",
+            pronunciation: "ah-SHAHN",
             arabicScript: "عشان",
             meaning: "Because",
             notes: "",
@@ -894,7 +1100,7 @@ enum SeedData {
         ),
         Entry(
             franco: "El",
-            pronunciation: "El",
+            pronunciation: "el",
             arabicScript: "ال",
             meaning: "The",
             notes: "",
@@ -902,15 +1108,15 @@ enum SeedData {
         ),
         Entry(
             franco: "W",
-            pronunciation: "Wa / W",
+            pronunciation: "weh",
             arabicScript: "و",
             meaning: "And",
-            notes: "",
+            notes: "In casual Egyptian, 'and' sounds like a quick 'weh' or 'oo'",
             category: .grammar
         ),
         Entry(
             franco: "Wel",
-            pronunciation: "Wel",
+            pronunciation: "wel",
             arabicScript: "وال",
             meaning: "And the",
             notes: "",
@@ -918,7 +1124,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Lel",
-            pronunciation: "Lel",
+            pronunciation: "lel",
             arabicScript: "لل",
             meaning: "To the",
             notes: "",
@@ -926,7 +1132,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Le",
-            pronunciation: "Le",
+            pronunciation: "leh",
             arabicScript: "لـ",
             meaning: "To",
             notes: "",
@@ -934,7 +1140,7 @@ enum SeedData {
         ),
         Entry(
             franco: "Enaharda",
-            pronunciation: "E-na-har-da",
+            pronunciation: "en-nah-HAR-dah",
             arabicScript: "النهاردة",
             meaning: "Today",
             notes: "",
@@ -942,10 +1148,10 @@ enum SeedData {
         ),
         Entry(
             franco: "Bokra",
-            pronunciation: "Bok-ra",
+            pronunciation: "BOK-rah",
             arabicScript: "بكرة",
             meaning: "Tomorrow",
-            notes: "",
+            notes: "'BOK' rhymes with 'box' without the s",
             category: .grammar
         )
     ]

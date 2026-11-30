@@ -32,6 +32,28 @@ struct FlashcardDeckView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
+                if let banner = settings.latestPrizeBanner {
+                    HStack(spacing: 8) {
+                        Text(banner)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                        Spacer()
+                        Button {
+                            withAnimation { settings.latestPrizeBanner = nil }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.white.opacity(0.8))
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(settings.colorTheme.accentColor)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.horizontal)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
                 controlBar
 
                 if sessionFinished {
@@ -83,6 +105,21 @@ struct FlashcardDeckView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Quick Practice")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "flame.fill")
+                            .font(.caption2)
+                            .foregroundStyle(settings.currentStreak > 0 ? .orange : .secondary)
+                        Text("\(settings.currentStreak)d")
+                            .font(.caption.monospacedDigit().weight(.bold))
+                        Text("• \(min(settings.todayReviewsCount, settings.dailyStreakGoal))/\(settings.dailyStreakGoal)")
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(settings.isGoalMetToday ? Color.orange.opacity(0.18) : Color(.quaternarySystemFill)))
+                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         Haptics.tap()
@@ -335,11 +372,12 @@ struct FlashcardDeckView: View {
     }
 
     private func handleStillLearning(_ word: VocabWord) {
-        audioManager.stopPlayback()
+        audioManager.stopAllAudio()
         word.markStillLearning()
         try? modelContext.save()
         WidgetCenter.shared.reloadAllTimelines()
 
+        settings.recordPracticeActivity(xp: 10, countsTowardGoal: true)
         reviewedCount += 1
 
         if sessionQueue.count < 25 {
@@ -351,11 +389,14 @@ struct FlashcardDeckView: View {
     }
 
     private func handleKnowIt(_ word: VocabWord) {
-        audioManager.stopPlayback()
+        audioManager.stopAllAudio()
+        let wasMastered = word.isMastered
         word.markKnowIt()
         try? modelContext.save()
         WidgetCenter.shared.reloadAllTimelines()
 
+        let xpEarned = (!wasMastered && word.isMastered) ? 25 : 15
+        settings.recordPracticeActivity(xp: xpEarned, countsTowardGoal: true)
         reviewedCount += 1
         knownCount += 1
         advance()

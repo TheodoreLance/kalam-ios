@@ -2,8 +2,8 @@ import AVFoundation
 import Foundation
 import Observation
 
-/// Handles microphone recording and loud-speaker playback of pronunciation clips
-/// stored inside the shared App Group `Audio/` folder.
+/// Handles both custom microphone recordings (stored in the shared App Group `Audio/` folder)
+/// and on-device Arabic Robot Pronunciation (AVSpeechSynthesizer preferring `ar-EG` with vocalized harakat).
 @MainActor
 @Observable
 final class AudioManager: NSObject {
@@ -15,9 +15,267 @@ final class AudioManager: NSObject {
     var permissionDenied = false
     var errorMessage: String?
 
+    // Robot TTS state
+    var isSpeakingTTS = false
+    var activeTTSKey: String?
+
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
     private var meterTimer: Timer?
+    private let speechSynthesizer = AVSpeechSynthesizer()
+
+    override init() {
+        super.init()
+        speechSynthesizer.delegate = self
+    }
+
+    // MARK: - Robot Pronunciation (Arabic TTS)
+
+    /// Returns true if an `ar-EG` (Egyptian Arabic) voice is installed on this iPhone.
+    var hasEgyptianVoiceInstalled: Bool {
+        AVSpeechSynthesisVoice.speechVoices().contains { $0.language.lowercased().hasPrefix("ar-eg") }
+    }
+
+    /// Name of the active Arabic TTS voice selected on this device.
+    var activeArabicVoiceName: String {
+        guard let voice = bestArabicVoice() else { return "Arabic (Default)" }
+        let region = voice.language.lowercased().hasPrefix("ar-eg") ? "Egyptian" : voice.language
+        return "\(voice.name) (\(region))"
+    }
+
+    /// Speaks an Egyptian Arabic word or phrase using on-device Arabic TTS.
+    /// Uses vocalized Arabic (with harakat) when available so vowels sound accurate.
+    func speakArabic(arabicScript: String, franco: String, key: String, slow: Bool = false) {
+        if isRecording {
+            stopRecording()
+        }
+        stopPlayback()
+
+        // Tapping the same active TTS button stops it
+        if isSpeakingTTS && activeTTSKey == key {
+            stopTTS()
+            return
+        }
+
+        stopTTS()
+        errorMessage = nil
+
+        let textToSpeak = Self.resolveVocalizedText(arabicScript: arabicScript, franco: franco)
+        guard !textToSpeak.isEmpty else {
+            errorMessage = "Enter a word or Arabic script first to preview pronunciation."
+            return
+        }
+
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try session.setActive(true)
+        } catch {
+            // Still attempt to speak even if audio session configuration fails
+        }
+
+        let utterance = AVSpeechUtterance(string: textToSpeak)
+        utterance.voice = bestArabicVoice() ?? AVSpeechSynthesisVoice(language: "ar-SA")
+        utterance.rate = slow ? 0.28 : 0.44
+        utterance.pitchMultiplier = 1.0
+        utterance.volume = 1.0
+
+        activeTTSKey = key
+        isSpeakingTTS = true
+        speechSynthesizer.speak(utterance)
+    }
+
+    func stopTTS() {
+        if speechSynthesizer.isSpeaking {
+            speechSynthesizer.stopSpeaking(at: .immediate)
+        }
+        isSpeakingTTS = false
+        activeTTSKey = nil
+    }
+
+    private func bestArabicVoice() -> AVSpeechSynthesisVoice? {
+        let voices = AVSpeechSynthesisVoice.speechVoices()
+        // 1. Prefer Egyptian Arabic (ar-EG), highest quality first
+        let egyptian = voices
+            .filter { $0.language.lowercased().hasPrefix("ar-eg") }
+            .sorted { $0.quality.rawValue > $1.quality.rawValue }
+        if let best = egyptian.first { return best }
+
+        // 2. Fallback to Saudi/Standard Arabic (ar-SA), highest quality first
+        let saudi = voices
+            .filter { $0.language.lowercased().hasPrefix("ar-sa") }
+            .sorted { $0.quality.rawValue > $1.quality.rawValue }
+        if let best = saudi.first { return best }
+
+        // 3. Any available Arabic voice
+        let anyArabic = voices
+            .filter { $0.language.lowercased().hasPrefix("ar") }
+            .sorted { $0.quality.rawValue > $1.quality.rawValue }
+        return anyArabic.first ?? AVSpeechSynthesisVoice(language: "ar-SA")
+    }
+
+    /// Resolves the most accurate vocalized Arabic text for TTS pronunciation.
+    static func resolveVocalizedText(arabicScript: String, franco: String) -> String {
+        let normalizedFranco = franco
+            .lowercased()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "?", with: "")
+            .replacingOccurrences(of: "!", with: "")
+
+        if let vocalized = vocalizedTTSMap[normalizedFranco] {
+            return vocalized
+        }
+
+        let trimmedArabic = arabicScript.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedArabic.isEmpty {
+            return trimmedArabic
+        }
+
+        let trimmedFranco = franco.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedFranco.isEmpty {
+            return WordAutoCompleter.arabicScriptForTTS(from: trimmedFranco)
+        }
+        return ""
+    }
+
+    /// Curated vocalized Egyptian Arabic (with harakat) so Apple's Arabic TTS pronounces
+    /// Egyptian vowels accurately instead of guessing Modern Standard Arabic vowels.
+    private static let vocalizedTTSMap: [String: String] = [
+        "7amdellah 3al salama": "الْحَمْدُ لِلَّه عَالسَّلَامَة",
+        "tewsaly bel salama": "تِوْصَلِي بِالسَّلَامَة",
+        "allah yesalemek": "اللَّه يِسَلِّمِك",
+        "3amla eh": "عَامْلَة إِيه",
+        "3amil eh": "عَامِل إِيه",
+        "kefik": "كِيفِك",
+        "saba7 el kheir": "صَبَاح الْخِير",
+        "el7amdulillah": "الْحَمْدُ لِلَّه",
+        "shukran": "شُكْراً",
+        "aywa": "أَيْوَة",
+        "mashi": "مَاشِي",
+        "akeed": "أَكِيد",
+        "wana kaman": "وَأَنَا كَمَان",
+        "na3eeman": "نَعِيماً",
+        "sa7a w hana": "صِحَّة وَهَنَا",
+        "ana asif": "أَنَا آسِف",
+        "ana ta3ban": "أَنَا تَعْبَان",
+        "malik": "مَالِك",
+        "malak": "مَالَك",
+        "enty gamila": "إِنْتِي جَمِيلَة",
+        "gamil": "جَمِيل",
+        "gamila": "جَمِيلَة",
+        "lateefa": "لَطِيفَة",
+        "sanya": "ثَانْيَة",
+        "bravo": "بْرَافُو",
+        "boosa": "بُوسَة",
+        "ba7ebik": "بَحِبِّك",
+        "ba7ebak": "بَحِبَّك",
+        "amira": "أَمِيرَة",
+        "sa7bety": "صَاحْبِتِي",
+        "el bint dee magnoona": "الْبِنْت دِي مَجْنُونَة",
+        "magnoon": "مَجْنُون",
+        "yalla": "يَلَّا",
+        "khalas": "خَلَاص",
+        "bas": "بَسّ",
+        "kefaya": "كِفَايَة",
+        "ta3ala (m) / ta3ali (f)": "تَعَالَى، تَعَالِي",
+        "ana raye7": "أَنَا رَايِح",
+        "atkalem": "أَتْكَلِّم",
+        "bat3alem": "بَتْعَلِّم",
+        "bashrab": "بَشْرَب",
+        "bakol": "بَاكُل",
+        "momken": "مُمْكِن",
+        "ras": "رَاس",
+        "sha3r": "شَعْر",
+        "3eyn": "عِين",
+        "3eynein": "عِينِين",
+        "7awageb": "حَوَاجِب",
+        "romoosh": "رُمُوش",
+        "manakheer": "مَنَاخِير",
+        "widn": "وِدْن",
+        "widan": "وِدَان",
+        "khad": "خَدّ",
+        "bo2": "بُقّ",
+        "shafayef": "شَفَايِف",
+        "senan": "سِنَان",
+        "shanab": "شَنَب",
+        "da2n": "دَقْن",
+        "ra2aba": "رَقَبَة",
+        "eed": "إِيد",
+        "akl": "أَكْل",
+        "el akl 7elw": "الْأَكْل حِلْو",
+        "mayya": "مَيَّة",
+        "3eish": "عِيش",
+        "gibna": "جِبْنَة",
+        "gibna roomi": "جِبْنَة رُومِي",
+        "laban": "لَبَن",
+        "sokar": "سُكَّر",
+        "tamatem": "طَمَاطِم",
+        "shokolata": "شُوكُولَاتَة",
+        "krema": "كِرِيمَة",
+        "erfa": "قِرْفَة",
+        "kobbaya": "كُبَّايَة",
+        "shoka": "شُوكَة",
+        "ma3la2a": "مَعْلَقَة",
+        "2amees": "قَمِيص",
+        "bluza": "بْلُوزَة",
+        "bantalon": "بَنْطَلُون",
+        "gezma": "جَزْمَة",
+        "jacket": "جَاكِيت",
+        "sharab": "شَرَاب",
+        "7ala2": "حَلَق",
+        "borneita": "بُرْنِيطَة",
+        "ghata": "غَطَا",
+        "makhadda": "مَخَدَّة",
+        "ragel": "رَاجِل",
+        "akh": "أَخّ",
+        "otta": "قُطَّة",
+        "2ird": "قِرْد",
+        "masr": "مَصْر",
+        "muslim": "مُسْلِم",
+        "islam": "إِسْلَام",
+        "habel": "هَابِل",
+        "feyn": "فِين",
+        "eh": "إِيه",
+        "3ashan": "عَشَان",
+        "el": "ال",
+        "w": "وَ",
+        "wel": "وَال",
+        "lel": "لِل",
+        "le": "لِ",
+        "enaharda": "النَّهَارْدَة",
+        "bokra": "بُكْرَة",
+        "7abibi": "حَبِيبِي",
+        "7abibti": "حَبِيبْتِي",
+        "wa7ashtini": "وَحَشْتِينِي",
+        "ya 2albi": "يَا قَلْبِي",
+        "ya ro7i": "يَا رُوحِي",
+        "2amar": "قَمَر",
+        "7elw": "حِلْو",
+        "7elwa": "حِلْوَة",
+        "shater": "شَاطِر",
+        "shatra": "شَاطْرَة",
+        "ezayak": "إِزَّيَّك",
+        "ezayek": "إِزَّيِّك",
+        "kwayes": "كُوَيِّس",
+        "kwayesa": "كُوَيِّسَة",
+        "tamam": "تَمَام",
+        "ma3lesh": "مَعْلِش",
+        "inshallah": "إِنْ شَاءَ اللَّه",
+        "mashallah": "مَا شَاءَ اللَّه",
+        "mish 3aref": "مِش عَارِف",
+        "mish 3arfa": "مِش عَارْفَة",
+        "3ayez": "عَايِز",
+        "3ayza": "عَايْزَة",
+        "shwaya": "شُوَيَّة",
+        "awi": "أَوِي",
+        "delwa2ti": "دِلْوَقْتِي",
+        "ba3dein": "بَعْدِين",
+        "leih": "لِيه",
+        "begad": "بِجَدّ",
+        "3adi": "عَادِي"
+    ]
+
+    // MARK: - Custom Voice Recording & Playback
 
     func toggleRecording(for wordID: UUID, existingFileName: String?) async -> String? {
         if isRecording {
@@ -29,6 +287,7 @@ final class AudioManager: NSObject {
 
     func startRecording(for wordID: UUID, replacing oldFileName: String? = nil) async -> String? {
         stopPlayback()
+        stopTTS()
         errorMessage = nil
 
         let granted = await requestMicrophonePermission()
@@ -41,7 +300,6 @@ final class AudioManager: NSObject {
         let fileName = "word_\(wordID.uuidString).m4a"
         let url = AppGroup.audioFileURL(for: fileName)
 
-        // Remove any previous file with a different name
         if let oldFileName, oldFileName != fileName {
             deleteRecording(fileName: oldFileName)
         }
@@ -95,8 +353,8 @@ final class AudioManager: NSObject {
         if isRecording {
             stopRecording()
         }
+        stopTTS()
 
-        // Toggle off if tapping the currently playing clip
         if isPlaying && activeFileName == fileName {
             stopPlayback()
             return
@@ -138,6 +396,11 @@ final class AudioManager: NSObject {
         }
     }
 
+    func stopAllAudio() {
+        stopPlayback()
+        stopTTS()
+    }
+
     func deleteRecording(fileName: String?) {
         guard let fileName, !fileName.isEmpty else { return }
         if activeFileName == fileName {
@@ -167,7 +430,7 @@ final class AudioManager: NSObject {
                 guard let self, let recorder = self.recorder, recorder.isRecording else { return }
                 recorder.updateMeters()
                 self.recordingDuration = recorder.currentTime
-                let power = recorder.averagePower(forChannel: 0) // -160...0 dB
+                let power = recorder.averagePower(forChannel: 0)
                 let clamped = max(-50, min(0, power))
                 self.normalizedPower = (clamped + 50) / 50
             }
@@ -186,6 +449,22 @@ extension AudioManager: AVAudioPlayerDelegate {
             self.isPlaying = false
             self.activeFileName = nil
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+}
+
+extension AudioManager: AVSpeechSynthesizerDelegate {
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in
+            self.isSpeakingTTS = false
+            self.activeTTSKey = nil
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in
+            self.isSpeakingTTS = false
+            self.activeTTSKey = nil
         }
     }
 }

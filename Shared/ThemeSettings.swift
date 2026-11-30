@@ -9,6 +9,10 @@ enum KalamColorTheme: String, CaseIterable, Identifiable {
     case alexandriaSea = "alexandriaSea"
     case midnightOnyx = "midnightOnyx"
     case roseQuartz = "roseQuartz"
+    // Unlockable Prize Themes
+    case alexandriaTwilight = "alexandriaTwilight"
+    case emeraldOasis = "emeraldOasis"
+    case royalLapis = "royalLapis"
 
     var id: String { rawValue }
 
@@ -20,7 +24,40 @@ enum KalamColorTheme: String, CaseIterable, Identifiable {
         case .alexandriaSea: return "Alexandria Sea"
         case .midnightOnyx: return "Midnight Onyx"
         case .roseQuartz: return "Rose Quartz"
+        case .alexandriaTwilight: return "Twilight Rose"
+        case .emeraldOasis: return "Emerald Oasis"
+        case .royalLapis: return "Royal Lapis"
         }
+    }
+
+    var requiredStreak: Int {
+        switch self {
+        case .alexandriaTwilight: return 5
+        case .emeraldOasis: return 10
+        case .royalLapis: return 21
+        default: return 0
+        }
+    }
+
+    var requiredXP: Int {
+        switch self {
+        case .alexandriaTwilight: return 150
+        case .emeraldOasis: return 350
+        case .royalLapis: return 750
+        default: return 0
+        }
+    }
+
+    var isPrizeUnlock: Bool { requiredStreak > 0 || requiredXP > 0 }
+
+    func isUnlocked(longestStreak: Int, totalXP: Int) -> Bool {
+        if !isPrizeUnlock { return true }
+        return longestStreak >= requiredStreak || totalXP >= requiredXP
+    }
+
+    var unlockDescription: String {
+        guard isPrizeUnlock else { return "Unlocked" }
+        return "\(requiredStreak)-day streak or \(requiredXP) XP"
     }
 
     var accentColor: Color {
@@ -31,6 +68,9 @@ enum KalamColorTheme: String, CaseIterable, Identifiable {
         case .alexandriaSea: return Color(red: 0.14, green: 0.56, blue: 0.68)
         case .midnightOnyx: return Color(red: 0.24, green: 0.72, blue: 0.50)
         case .roseQuartz: return Color(red: 0.80, green: 0.36, blue: 0.52)
+        case .alexandriaTwilight: return Color(red: 0.76, green: 0.42, blue: 0.88)
+        case .emeraldOasis: return Color(red: 0.12, green: 0.74, blue: 0.56)
+        case .royalLapis: return Color(red: 0.90, green: 0.68, blue: 0.18)
         }
     }
 
@@ -42,6 +82,9 @@ enum KalamColorTheme: String, CaseIterable, Identifiable {
         case .alexandriaSea: return Color(red: 0.10, green: 0.28, blue: 0.48)
         case .midnightOnyx: return Color(red: 0.16, green: 0.18, blue: 0.22)
         case .roseQuartz: return Color(red: 0.44, green: 0.20, blue: 0.36)
+        case .alexandriaTwilight: return Color(red: 0.30, green: 0.16, blue: 0.46)
+        case .emeraldOasis: return Color(red: 0.06, green: 0.34, blue: 0.28)
+        case .royalLapis: return Color(red: 0.12, green: 0.24, blue: 0.58)
         }
     }
 
@@ -53,6 +96,9 @@ enum KalamColorTheme: String, CaseIterable, Identifiable {
         case .alexandriaSea: return Color(red: 0.58, green: 0.88, blue: 0.94)
         case .midnightOnyx: return Color(red: 0.45, green: 0.88, blue: 0.66)
         case .roseQuartz: return Color(red: 0.98, green: 0.76, blue: 0.84)
+        case .alexandriaTwilight: return Color(red: 0.98, green: 0.76, blue: 0.94)
+        case .emeraldOasis: return Color(red: 0.64, green: 0.96, blue: 0.80)
+        case .royalLapis: return Color(red: 1.00, green: 0.84, blue: 0.38)
         }
     }
 
@@ -70,11 +116,83 @@ enum KalamColorTheme: String, CaseIterable, Identifiable {
             return [Color(red: 0.13, green: 0.15, blue: 0.18), Color(red: 0.06, green: 0.07, blue: 0.09)]
         case .roseQuartz:
             return [Color(red: 0.46, green: 0.20, blue: 0.36), Color(red: 0.23, green: 0.10, blue: 0.21)]
+        case .alexandriaTwilight:
+            return [Color(red: 0.32, green: 0.14, blue: 0.48), Color(red: 0.14, green: 0.07, blue: 0.26)]
+        case .emeraldOasis:
+            return [Color(red: 0.05, green: 0.38, blue: 0.30), Color(red: 0.03, green: 0.18, blue: 0.16)]
+        case .royalLapis:
+            return [Color(red: 0.10, green: 0.22, blue: 0.56), Color(red: 0.05, green: 0.10, blue: 0.28)]
         }
     }
 
     var cardGradient: LinearGradient {
         LinearGradient(colors: cardGradientColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+}
+
+/// Unlockable custom App Icons earned through streaks or XP.
+enum KalamAppIcon: String, CaseIterable, Identifiable {
+    case classic = "classic"
+    case nile = "AppIcon-Nile"
+    case gold = "AppIcon-Gold"
+    case neon = "AppIcon-Neon"
+    case royal = "AppIcon-Royal"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .classic: return "Classic Kalam"
+        case .nile: return "Midnight Nile"
+        case .gold: return "Sahara Gold"
+        case .neon: return "Cairo Neon"
+        case .royal: return "Royal Pharaoh"
+        }
+    }
+
+    /// Passed to `UIApplication.shared.setAlternateIconName(...)` (`nil` resets to default).
+    var alternateIconName: String? {
+        self == .classic ? nil : rawValue
+    }
+
+    var previewImageName: String {
+        switch self {
+        case .classic: return "Preview-AppIcon"
+        case .nile: return "Preview-AppIcon-Nile"
+        case .gold: return "Preview-AppIcon-Gold"
+        case .neon: return "Preview-AppIcon-Neon"
+        case .royal: return "Preview-AppIcon-Royal"
+        }
+    }
+
+    var requiredStreak: Int {
+        switch self {
+        case .classic: return 0
+        case .nile: return 3
+        case .gold: return 7
+        case .neon: return 14
+        case .royal: return 30
+        }
+    }
+
+    var requiredXP: Int {
+        switch self {
+        case .classic: return 0
+        case .nile: return 100
+        case .gold: return 250
+        case .neon: return 500
+        case .royal: return 1000
+        }
+    }
+
+    func isUnlocked(longestStreak: Int, totalXP: Int) -> Bool {
+        if self == .classic { return true }
+        return longestStreak >= requiredStreak || totalXP >= requiredXP
+    }
+
+    var unlockDescription: String {
+        if self == .classic { return "Default" }
+        return "\(requiredStreak)-day streak or \(requiredXP) XP"
     }
 }
 
@@ -142,6 +260,20 @@ enum ThemeStore {
     static let dailyQuizMinuteKey = "kalam.pref.dailyQuizMinute"
     static let dailyQuizEndHourKey = "kalam.pref.dailyQuizEndHour"
     static let dailyQuizEndMinuteKey = "kalam.pref.dailyQuizEndMinute"
+
+    // Streak & Prizes keys
+    static let dailyStreakGoalKey = "kalam.streak.dailyGoal"
+    static let currentStreakKey = "kalam.streak.current"
+    static let longestStreakKey = "kalam.streak.longest"
+    static let lastStreakDayKey = "kalam.streak.lastCompletedDay"
+    static let todayReviewsKey = "kalam.streak.todayReviews"
+    static let todayReviewsDayKey = "kalam.streak.todayReviewsDay"
+    static let totalXPKey = "kalam.rewards.totalXP"
+    static let streakFreezeCountKey = "kalam.streak.freezeCount"
+    static let streakReminderEnabledKey = "kalam.streak.reminderEnabled"
+    static let streakReminderHourKey = "kalam.streak.reminderHour"
+    static let streakReminderMinuteKey = "kalam.streak.reminderMinute"
+    static let selectedAppIconKey = "kalam.rewards.selectedAppIcon"
 
     static var currentTheme: KalamColorTheme {
         let raw = AppGroup.sharedDefaults.string(forKey: themeKey) ?? KalamColorTheme.nileTeal.rawValue

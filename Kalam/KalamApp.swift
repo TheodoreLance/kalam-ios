@@ -45,6 +45,7 @@ struct KalamApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {
                         consumePendingShortcutAction()
+                        settings.refreshDayBoundaryIfNeeded()
                         topUpNotificationsIfEnabled()
                     }
                 }
@@ -53,18 +54,27 @@ struct KalamApp: App {
     }
 
     private func topUpNotificationsIfEnabled() {
-        guard settings.dailyQuizEnabled else { return }
-        let words = (try? modelContainer.mainContext.fetch(FetchDescriptor<VocabWord>())) ?? []
         Task {
-            _ = await NotificationManager.shared.rescheduleDailyQuiz(
-                enabled: true,
-                perDay: settings.dailyQuizPerDay,
-                startHour: settings.dailyQuizHour,
-                startMinute: settings.dailyQuizMinute,
-                endHour: settings.dailyQuizEndHour,
-                endMinute: settings.dailyQuizEndMinute,
-                words: words
+            _ = await NotificationManager.shared.rescheduleStreakReminder(
+                enabled: settings.streakReminderEnabled,
+                hour: settings.streakReminderHour,
+                minute: settings.streakReminderMinute,
+                currentStreak: settings.currentStreak,
+                goalMetToday: settings.isGoalMetToday,
+                remainingToday: settings.remainingForDailyGoal
             )
+            if settings.dailyQuizEnabled {
+                let words = (try? modelContainer.mainContext.fetch(FetchDescriptor<VocabWord>())) ?? []
+                _ = await NotificationManager.shared.rescheduleDailyQuiz(
+                    enabled: true,
+                    perDay: settings.dailyQuizPerDay,
+                    startHour: settings.dailyQuizHour,
+                    startMinute: settings.dailyQuizMinute,
+                    endHour: settings.dailyQuizEndHour,
+                    endMinute: settings.dailyQuizEndMinute,
+                    words: words
+                )
+            }
         }
     }
 

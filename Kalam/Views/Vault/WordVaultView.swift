@@ -111,12 +111,22 @@ struct WordVaultView: View {
             .searchable(text: $searchText, prompt: "Search Franco, Arabic, or meaning")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Text("\(learningCount) learning")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10)
+                    HStack(spacing: 6) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "flame.fill")
+                                .font(.caption2)
+                                .foregroundStyle(settings.currentStreak > 0 ? .orange : .secondary)
+                            Text("\(settings.currentStreak)")
+                                .font(.caption.monospacedDigit().weight(.bold))
+                        }
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Capsule().fill(.quaternary))
+                        .background(Capsule().fill(settings.currentStreak > 0 ? Color.orange.opacity(0.16) : Color(.quaternarySystemFill)))
+
+                        Text("\(learningCount) left")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
@@ -276,12 +286,29 @@ private struct WordRowView: View {
                         Haptics.tap()
                         audioManager.play(fileName: fileName)
                     } label: {
-                        Image(systemName: playingThis ? "stop.circle.fill" : "speaker.wave.2.circle.fill")
+                        Image(systemName: playingThis ? "stop.circle.fill" : "mic.circle.fill")
                             .font(.title3)
-                            .foregroundStyle(playingThis ? settings.colorTheme.accentColor : settings.colorTheme.secondaryAccent)
+                            .foregroundStyle(playingThis ? settings.colorTheme.accentColor : AppTheme.oliveSage)
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Play pronunciation")
+                    .accessibilityLabel("Play custom recording")
+                } else {
+                    let ttsKey = "vault-\(word.id.uuidString)"
+                    let speakingThis = audioManager.isSpeakingTTS && audioManager.activeTTSKey == ttsKey
+                    Button {
+                        Haptics.tap()
+                        audioManager.speakArabic(
+                            arabicScript: word.arabicScript,
+                            franco: word.franco,
+                            key: ttsKey
+                        )
+                    } label: {
+                        Image(systemName: speakingThis ? "stop.circle.fill" : "speaker.wave.2.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(speakingThis ? settings.colorTheme.accentColor : settings.colorTheme.secondaryAccent.opacity(0.85))
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Play robot pronunciation")
                 }
             }
         }

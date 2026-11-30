@@ -98,8 +98,11 @@ final class VocabWord {
     var category: String
     var audioFileName: String?
 
-    // Gender tag (default value guarantees zero-data-loss SwiftData lightweight migration)
+    // Gender tag & paired opposite-gender form (defaults guarantee zero-data-loss SwiftData migration)
     var genderRaw: String = WordGender.neutral.rawValue
+    var counterpartFranco: String = ""
+    var counterpartPronunciation: String = ""
+    var counterpartArabicScript: String = ""
 
     // Spaced repetition & mastery fields
     var isMastered: Bool
@@ -119,6 +122,9 @@ final class VocabWord {
         notes: String = "",
         category: String = WordCategory.greetings.rawValue,
         gender: WordGender = .neutral,
+        counterpartFranco: String = "",
+        counterpartPronunciation: String = "",
+        counterpartArabicScript: String = "",
         audioFileName: String? = nil,
         isMastered: Bool = false,
         difficultyScore: Int = 3,
@@ -136,6 +142,9 @@ final class VocabWord {
         self.notes = notes
         self.category = category
         self.genderRaw = gender.rawValue
+        self.counterpartFranco = counterpartFranco
+        self.counterpartPronunciation = counterpartPronunciation
+        self.counterpartArabicScript = counterpartArabicScript
         self.audioFileName = audioFileName
         self.isMastered = isMastered
         self.difficultyScore = difficultyScore
@@ -149,6 +158,27 @@ final class VocabWord {
     var gender: WordGender {
         get { WordGender(rawValue: genderRaw) ?? .neutral }
         set { genderRaw = newValue.rawValue }
+    }
+
+    var hasCounterpart: Bool {
+        !counterpartFranco.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var primaryGenderTag: String {
+        switch gender {
+        case .feminine: return "♀ Girl"
+        case .masculine: return "♂ Guy"
+        case .both: return "♂/♀"
+        case .neutral: return ""
+        }
+    }
+
+    var counterpartGenderTag: String {
+        switch gender {
+        case .feminine: return "♂ Guy"
+        case .masculine: return "♀ Girl"
+        case .both, .neutral: return "Alt"
+        }
     }
 
     var hasAudio: Bool {
