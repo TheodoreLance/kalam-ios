@@ -18,11 +18,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "buildVersion": "4",
-          "date": "2026-11-30T01:49:22Z",
+          "buildVersion": "5",
+          "date": "2026-11-30T01:49:38Z",
           "localizedDescription": "Custom app icon, theme-safe Mastered button, big-text Quick-Add with offline Egyptian auto-complete, 6 color themes & Customize tab, Large square widget, Franco 2-3-7 cheat sheet, gender badges, swipe flashcards with haptics, Daily Quiz notifications, Control Center/Action Button shortcuts, and Mini-Dialogues!",
           "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v1.1.0/Kalam.ipa",
-          "size": 649731,
+          "size": 649721,
           "minOSVersion": "17.0"
         },
         {
