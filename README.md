@@ -1,46 +1,72 @@
-# Kalam — Egyptian Arabic Learning App (iOS 17+)
+<p align="center">
+  <img src="assets/icon.png" width="110" height="110" alt="Kalam App Icon" style="border-radius: 24px;" />
+</p>
 
-Personal iPhone app with interactive Home Screen & Lock Screen widgets, voice pronunciation recordings, and spaced repetition flashcards—pre-loaded with your 102 Egyptian Arabic words.
+<h1 align="center">Kalam (كلام) — Egyptian Arabic Learning App</h1>
 
-## What's Inside
-- **Word Vault:** Searchable list of all 102 starter words (Franco-Arabic, pronunciation guide, Egyptian Arabic script, English meaning, category tags, and notes). Swipe right to mark Mastered, swipe left to delete, or tap `+` to add new words.
-- **Voice Pronunciation Clips:** Tap any word (or record while adding a word) to record your girlfriend or yourself saying the word, saved locally in the shared App Group container.
-- **Quick Practice (Flashcards):** 3D flip cards with topic filtering, AR ↔ EN direction toggle, inline audio playback, and simple spaced repetition (*Still Learning* vs. *Know It*) that surfaces tough words more often in both flashcards and widgets.
-- **Interactive Widgets (iOS 17+):**
-  - **Home Screen (Small & Medium):** Weighted-random unmastered word with interactive **Next**, **Mastered**, and **Show/Hide Meaning** buttons right on your Home Screen.
-  - **Lock Screen (Rectangular & Inline):** Quick glance at a word + meaning.
-- **Progress & Backup:** Mastery breakdown by category, widget refresh button, starter-word restore, and JSON export.
+<p align="center">
+  <strong>Native SwiftUI iPhone app (iOS 17+) for learning spoken Egyptian Arabic (<em>Masri</em>)</strong><br/>
+  Interactive Widgets • Timed 5-Word Quizzes • Gemini AI Spell-Checker • Collectible Animal Cards • App Lock Quiz
+</p>
+
+<p align="center">
+  <a href="DOCS.md"><strong>📖 Full Documentation (DOCS.md)</strong></a> •
+  <a href="https://github.com/TheodoreLance/kalam-ios/releases/latest"><strong>⬇️ Latest Release (.ipa)</strong></a> •
+  <a href="ROADMAP_V2.md"><strong>🗺️ v2.0 Architecture</strong></a>
+</p>
 
 ---
 
-## Building & Installing via SideStore / AltStore
+## Screenshots
 
-### Step 1: Install Xcode (One-time on Mac)
-1. Install **Xcode** from the Mac App Store.
-2. Open Xcode once to accept the license and install the iOS platform SDK.
-3. Point the CLI to Xcode:
-   ```bash
-   sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+<p align="center">
+  <img src="assets/screenshots/vault.png" width="22%" alt="Kalam Word Vault" />
+  <img src="assets/screenshots/practice.png" width="22%" alt="Flashcards & 5-Word Quiz" />
+  <img src="assets/screenshots/quick-add.png" width="22%" alt="Quick Add & AI Spell-Checker" />
+  <img src="assets/screenshots/app-lock.png" width="22%" alt="App Lock Unlock Quiz" />
+</p>
+
+---
+
+## What's New in v2.0
+
+- **✨ Gemini AI Egyptian Arabic Spell-Checker & Auto-Completer:** Paste a free Google AI Studio API key (saved securely in iOS Keychain) for native Cairene Egyptian Arabic spell-checking, vocalized *harakat* for TTS, CAPS-stressed phonetics, Girl/Guy counterparts, and **2–4 selectable "Did You Mean?" options** whenever unsure—with automatic offline fallback.
+- **⏱️ Timed 5-Word Quiz Sprints, XP Penalties & "Study Again" List:** Choose from **Mix All**, **Listen & Pick**, **5-Word Speed Match**, **Type the Franco**, or **3-Heart Arcade**. Every sprint runs on a configurable countdown timer—wrong answers and timeouts deduct XP (floored at 0) and automatically flag missed words into your **Study Again** priority list.
+- **🐾 1-Card Egyptian Animal Mystery Packs & "My Cards" Collection:** Spend **1,000 XP** to rip a 1-card collectible trading card pack featuring 33 authentic Egyptian Arabic animals with open-source cartoon artwork (**78% Common** with Cat & Dog 3× weighted, **16% Rare**, **5% Legendary**, **1% Ultra Legendary**, plus an independent **10% ✨ Foil** chance—pure odds, no pity). Equip your favorite animal as your **Streak Widget Mascot**!
+- **🔒 Screen Time App Lock & Unlock Quiz:** Lock distracting apps (Instagram, TikTok, YouTube, etc.) behind a customizable Arabic quiz via 30-second iOS Shortcuts Automations (100% SideStore-compatible).
+- **🔊 On-Device Arabic Robot TTS + Custom Voice Clips:** Hear every word in Normal or Slow Egyptian Arabic (`ar-EG` with vocalized *harakat*) while keeping custom recorded voice clips right alongside it.
+- **♀/♂ Auto-Paired Girl & Guy Forms:** Gendered Egyptian Arabic phrases (`3amla eh` ↔ `3amel eh`, `Ba7ebik` ↔ `Ba7ebak`, `Enty gamila` ↔ `Enta gamil`) live together on the same flashcard.
+- **📱 Interactive Home Screen & Lock Screen Widgets:**
+  - **Kalam Word Widget (Small, Medium, Large, Lock Screen):** Auto-hides English by default (tap the eye icon to reveal), lets you tap **Next** or **Mastered** right from your Home Screen, and tapping the widget opens **that exact word** in Kalam.
+  - **Kalam Streak Widget (Small, Medium, Lock Screen):** Live `🔥` streak counter, daily goal ring, XP, Streak Freezes (`🧊`), and your equipped Animal Mascot.
+
+---
+
+## 1-Tap Install & Updates via SideStore / AltStore
+
+1. Open **SideStore** (or **AltStore**) on your iPhone → go to **Sources** → tap **`+`**.
+2. Add this Source URL:
+   ```text
+   https://raw.githubusercontent.com/TheodoreLance/kalam-ios/main/source.json
    ```
+3. Tap **Kalam** → **Install** (choose **Keep App Extensions** when prompted so widgets work!).
+4. Future updates appear automatically when you pull to refresh in SideStore.
 
-### Step 2: Build the `.ipa` for SideStore / AltStore
-Run the included build script from the `Kalam` directory:
+---
+
+## Build & Publish From Source (Mac)
+
 ```bash
-chmod +x scripts/build_ipa.sh
+# Build unsigned Kalam.ipa (with App Group entitlements for SideStore/AltStore)
 ./scripts/build_ipa.sh
+
+# Bump version, archive, update source.json, commit, push, and create GitHub Release
+./scripts/publish.sh 2.0.0 "Release notes here"
 ```
-This outputs an unsigned `build/Kalam.ipa` with both the main app and the Widget extension bundled together.
 
-### Step 3: Sideload with SideStore (or AltStore)
-1. **AirDrop** `build/Kalam.ipa` to your iPhone (or save it to iCloud Drive / Files).
-2. Open **SideStore** (or **AltStore**) on your iPhone → tap **+** → select `Kalam.ipa`.
-3. When prompted about **App Extensions / Widgets**, choose **Keep App Extensions** so the Home Screen & Lock Screen widgets are installed too.
-   *(Note: A free Apple ID allows up to 3 active apps and 10 App IDs; Kalam + KalamWidgets counts as 1 app and 2 App IDs, leaving room for SideStore itself.)*
-4. SideStore automatically re-signs and rewrites the App Group ID—`AppGroup.swift` checks `ALTAppGroups` automatically so your main app and widgets stay in sync.
-5. Add the widget: Long-press your Home Screen (or Lock Screen) → **+** → search **Kalam**.
+See **[DOCS.md](DOCS.md)** for full setup guides (Gemini AI API key, Screen Time Shortcuts Automation, Arabic Voice installation, and architecture notes).
 
-### Alternative: Run Directly from Xcode
-1. Double-click `Kalam.xcodeproj` to open in Xcode.
-2. Select both targets (**Kalam** and **KalamWidgets**) → **Signing & Capabilities** → choose your Apple ID under **Team**.
-3. If needed, make the Bundle Identifiers unique (e.g., `com.yourname.kalam` and `com.yourname.kalam.widgets`) and update `APP_GROUP_ID` in Project Build Settings to match.
-4. Select your iPhone and press **⌘R**.
+---
+
+## Credits & Attribution
+- **Open-Source Cartoon Animal Artwork:** [OpenMoji](https://openmoji.org/) (CC BY-SA 4.0).

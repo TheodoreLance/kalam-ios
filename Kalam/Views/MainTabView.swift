@@ -494,17 +494,21 @@ struct QuizSprintView: View {
     @State private var typeResultCorrect: Bool? = nil
     @State private var hearts = 3
     @State private var correctCount = 0
+    @State private var xpGained = 0
+    @State private var xpLost = 0
+    @State private var missedWords: [SprintWordItem] = []
+    @State private var timedOut = false
     @State private var finished = false
     @State private var failedArcade = false
 
-    // Speed Match state
+    // Timer & Speed Match state
     @State private var leftOrder: [SprintWordItem] = []
     @State private var rightOrder: [SprintWordItem] = []
     @State private var selectedLeftID: UUID? = nil
     @State private var matchedIDs: Set<UUID> = []
     @State private var wrongFlashID: UUID? = nil
-    @State private var timeRemaining = 30
-    @State private var matchTimer: Timer? = nil
+    @State private var timeRemaining = 60
+    @State private var sprintTimer: Timer? = nil
 
     init(seedWordID: UUID?, initialMode: QuizSprintMode) {
         self.seedWordID = seedWordID
@@ -603,6 +607,18 @@ struct QuizSprintView: View {
                         }
                     }
                 }
+                HStack(spacing: 3) {
+                    Image(systemName: "timer")
+                    Text("\(timeRemaining)s")
+                        .monospacedDigit()
+                }
+                .font(.caption.weight(.black))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(timeRemaining <= 10 ? Color.red : .white.opacity(0.18))
+                .foregroundStyle(.white)
+                .clipShape(Capsule())
+
                 Text("\(currentIndex + 1)/\(questions.count)")
                     .font(.caption.monospacedDigit().weight(.bold))
                     .foregroundStyle(.white.opacity(0.85))
@@ -901,55 +917,112 @@ struct QuizSprintView: View {
 
     // MARK: - Summary View
     private var sprintSummaryView: some View {
-        VStack(spacing: 18) {
-            Image(systemName: failedArcade ? "heart.slash.fill" : "trophy.fill")
-                .font(.system(size: 60))
-                .foregroundStyle(failedArcade ? .red : settings.colorTheme.highlightGold)
+        ScrollView {
+            VStack(spacing: 16) {
+                Image(systemName: (failedArcade || timedOut) ? "clock.badge.exclamationmark.fill" : "trophy.fill")
+                    .font(.system(size: 56))
+                    .foregroundStyle((failedArcade || timedOut) ? .orange : settings.colorTheme.highlightGold)
+                    .padding(.top, 16)
 
-            Text(failedArcade ? "Out of Hearts!" : "5-Word Sprint Complete!")
-                .font(.title.weight(.bold))
-                .foregroundStyle(.white)
+                Text(timedOut ? "Time's Up!" : (failedArcade ? "Out of Hearts!" : "5-Word Sprint Complete!"))
+                    .font(.title.weight(.bold))
+                    .foregroundStyle(.white)
 
-            Text(
-                failedArcade
-                    ? "You got \(correctCount) right — give it another shot!"
-                    : "Bravo! You nailed \(correctCount) of \(sprintWords.count) words and earned +\(earnedBonusXP) XP toward your streak & prizes!"
-            )
-            .font(.subheadline)
-            .foregroundStyle(.white.opacity(0.88))
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 28)
+                HStack(spacing: 14) {
+                    VStack(spacing: 2) {
+                        Text("+\(xpGained) XP")
+                            .font(.headline.weight(.black))
+                            .foregroundStyle(Color(red: 0.45, green: 0.88, blue: 0.56))
+                        Text("Earned")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(.white.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
 
-            VStack(spacing: 10) {
-                Button {
-                    Haptics.tap()
-                    startSprint()
-                } label: {
-                    Label("Play Another 5-Word Sprint", systemImage: "bolt.fill")
-                        .font(.headline.weight(.bold))
+                    if xpLost > 0 {
+                        VStack(spacing: 2) {
+                            Text("-\(xpLost) XP")
+                                .font(.headline.weight(.black))
+                                .foregroundStyle(Color(red: 1.0, green: 0.48, blue: 0.45))
+                            Text("Penalties")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(.white)
-                        .foregroundStyle(settings.colorTheme.secondaryAccent)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .padding(.vertical, 10)
+                        .background(.white.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                }
+                .padding(.horizontal, 24)
+
+                Text("You got \(correctCount) of \(sprintWords.count) words right.")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.88))
+
+                if !missedWords.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Added to Study Again (Prioritized Next)", systemImage: "exclamationmark.circle.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(settings.colorTheme.highlightGold)
+
+                        ForEach(missedWords) { item in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.franco)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(.white)
+                                    Text(item.meaning)
+                                        .font(.caption)
+                                        .foregroundStyle(.white.opacity(0.8))
+                                }
+                                Spacer()
+                                Text(item.arabicScript)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .environment(\.layoutDirection, .rightToLeft)
+                            }
+                            .padding(10)
+                            .background(.white.opacity(0.10))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                    .padding(14)
+                    .background(.black.opacity(0.22))
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                    .padding(.horizontal, 20)
                 }
 
-                Button {
-                    dismiss()
-                } label: {
-                    Text("Done")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .padding(.vertical, 8)
+                VStack(spacing: 10) {
+                    Button {
+                        Haptics.tap()
+                        startSprint()
+                    } label: {
+                        Label("Play Another 5-Word Sprint", systemImage: "bolt.fill")
+                            .font(.headline.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(.white)
+                            .foregroundStyle(settings.colorTheme.secondaryAccent)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text("Done")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .padding(.vertical, 8)
+                    }
                 }
+                .padding(.horizontal, 24)
+                .padding(.top, 4)
             }
-            .padding(.horizontal, 28)
         }
-    }
-
-    private var earnedBonusXP: Int {
-        let base = correctCount * 12
-        return (selectedMode == .arcadeHearts && !failedArcade) ? base * 2 : base + 20
     }
 
     // MARK: - Sprint Logic
@@ -958,17 +1031,23 @@ struct QuizSprintView: View {
         cleanup()
         finished = false
         failedArcade = false
+        timedOut = false
         currentIndex = 0
         selectedChoice = nil
         typedAnswer = ""
         typeResultCorrect = nil
         hearts = 3
         correctCount = 0
+        xpGained = 0
+        xpLost = 0
+        missedWords = []
         matchedIDs = []
         selectedLeftID = nil
         wrongFlashID = nil
-        timeRemaining = 30
+        timeRemaining = selectedMode == .speedMatch ? min(45, settings.quizTimerSeconds) : settings.quizTimerSeconds
 
+        // Prioritize Study Again words first, then Learning words, then all words
+        let studyAgain = allWords.filter(\.needsExtraStudy)
         let learning = allWords.filter { !$0.isMastered }
         let pool = learning.count >= 5 ? learning : allWords
         guard !pool.isEmpty else {
@@ -979,6 +1058,12 @@ struct QuizSprintView: View {
         var picked: [VocabWord] = []
         if let seedWordID, let seed = allWords.first(where: { $0.id == seedWordID }) {
             picked.append(seed)
+        }
+        // Pull Study Again priority words right to the front!
+        for urgent in studyAgain.shuffled() where picked.count < min(5, pool.count) {
+            if !picked.contains(where: { $0.id == urgent.id }) {
+                picked.append(urgent)
+            }
         }
 
         var remaining = pool.filter { w in !picked.contains(where: { $0.id == w.id }) }
@@ -1007,7 +1092,7 @@ struct QuizSprintView: View {
         if selectedMode == .speedMatch {
             leftOrder = items.shuffled()
             rightOrder = items.shuffled()
-            startMatchTimer()
+            startSprintTimer()
             return
         }
 
@@ -1052,6 +1137,7 @@ struct QuizSprintView: View {
                 playAudio(for: first.word, slow: false)
             }
         }
+        startSprintTimer()
     }
 
     private func playAudio(for item: SprintWordItem, slow: Bool) {
@@ -1097,12 +1183,24 @@ struct QuizSprintView: View {
     }
 
     private func processResult(isCorrect: Bool) {
+        let currentWordItem = currentQuestion?.word
+
         if isCorrect {
             Haptics.success()
             correctCount += 1
+            xpGained += 12
             settings.recordPracticeActivity(xp: 12, countsTowardGoal: true)
+            if let item = currentWordItem, let dbWord = allWords.first(where: { $0.id == item.id }) {
+                dbWord.markCorrectInQuiz()
+                try? modelContext.save()
+            }
         } else {
             Haptics.learning()
+            xpLost += 10
+            settings.deductXP(10)
+            if let item = currentWordItem {
+                flagMissedWord(item)
+            }
             if selectedMode == .arcadeHearts || selectedMode == .mixAll {
                 hearts = max(0, hearts - 1)
             }
@@ -1113,7 +1211,10 @@ struct QuizSprintView: View {
             typedAnswer = ""
             typeResultCorrect = nil
 
+            if finished { return }
+
             if (selectedMode == .arcadeHearts || selectedMode == .mixAll) && hearts == 0 {
+                sprintTimer?.invalidate()
                 failedArcade = true
                 withAnimation(.spring) { finished = true }
                 return
@@ -1122,24 +1223,63 @@ struct QuizSprintView: View {
             if currentIndex + 1 < questions.count {
                 withAnimation(.snappy) { currentIndex += 1 }
             } else {
-                settings.recordPracticeActivity(xp: 20, countsTowardGoal: false)
+                sprintTimer?.invalidate()
+                let bonus = (selectedMode == .arcadeHearts && !failedArcade) ? 40 : 20
+                xpGained += bonus
+                settings.recordPracticeActivity(xp: bonus, countsTowardGoal: false)
                 withAnimation(.spring) { finished = true }
             }
         }
     }
 
-    private func startMatchTimer() {
-        matchTimer?.invalidate()
-        matchTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+    private func flagMissedWord(_ item: SprintWordItem) {
+        if !missedWords.contains(where: { $0.id == item.id }) {
+            missedWords.append(item)
+        }
+        if let dbWord = allWords.first(where: { $0.id == item.id }) {
+            dbWord.markMissedInQuiz()
+            try? modelContext.save()
+        }
+    }
+
+    private func startSprintTimer() {
+        sprintTimer?.invalidate()
+        sprintTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
             Task { @MainActor in
+                guard !finished else {
+                    sprintTimer?.invalidate()
+                    return
+                }
                 if timeRemaining > 0 {
                     timeRemaining -= 1
+                    if timeRemaining == 10 {
+                        Haptics.learning()
+                    }
                 } else {
-                    matchTimer?.invalidate()
-                    withAnimation(.spring) { finished = true }
+                    sprintTimer?.invalidate()
+                    handleTimeout()
                 }
             }
         }
+    }
+
+    private func handleTimeout() {
+        timedOut = true
+        xpLost += 15
+        settings.deductXP(15)
+        Haptics.learning()
+
+        // Flag all remaining unanswered words to Study Again
+        if selectedMode == .speedMatch {
+            for item in sprintWords where !matchedIDs.contains(item.id) {
+                flagMissedWord(item)
+            }
+        } else {
+            for idx in currentIndex..<questions.count {
+                flagMissedWord(questions[idx].word)
+            }
+        }
+        withAnimation(.spring) { finished = true }
     }
 
     private func handleMatchTap(rightItem: SprintWordItem) {
@@ -1149,10 +1289,16 @@ struct QuizSprintView: View {
             matchedIDs.insert(rightItem.id)
             selectedLeftID = nil
             correctCount += 1
+            xpGained += 12
             settings.recordPracticeActivity(xp: 12, countsTowardGoal: true)
+            if let dbWord = allWords.first(where: { $0.id == rightItem.id }) {
+                dbWord.markCorrectInQuiz()
+                try? modelContext.save()
+            }
 
             if matchedIDs.count == sprintWords.count {
-                matchTimer?.invalidate()
+                sprintTimer?.invalidate()
+                xpGained += 25
                 settings.recordPracticeActivity(xp: 25, countsTowardGoal: false)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                     withAnimation(.spring) { finished = true }
@@ -1160,6 +1306,11 @@ struct QuizSprintView: View {
             }
         } else {
             Haptics.learning()
+            xpLost += 5
+            settings.deductXP(5)
+            if let leftItem = leftOrder.first(where: { $0.id == leftID }) {
+                flagMissedWord(leftItem)
+            }
             wrongFlashID = rightItem.id
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 wrongFlashID = nil
@@ -1168,8 +1319,8 @@ struct QuizSprintView: View {
     }
 
     private func cleanup() {
-        matchTimer?.invalidate()
-        matchTimer = nil
+        sprintTimer?.invalidate()
+        sprintTimer = nil
         audioManager.stopAllAudio()
     }
 }

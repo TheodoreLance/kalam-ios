@@ -24,6 +24,7 @@ struct StreakWidgetEntry: TimelineEntry {
     let totalXP: Int
     let freezes: Int
     let goalMetToday: Bool
+    let mascotEmoji: String?
     let theme: KalamColorTheme
 
     var progress: Double {
@@ -47,6 +48,7 @@ struct StreakWidgetProvider: TimelineProvider {
             totalXP: 240,
             freezes: 1,
             goalMetToday: false,
+            mascotEmoji: "🐱",
             theme: ThemeStore.currentTheme
         )
     }
@@ -79,6 +81,7 @@ struct StreakWidgetProvider: TimelineProvider {
             totalXP: d.integer(forKey: ThemeStore.totalXPKey),
             freezes: d.object(forKey: ThemeStore.streakFreezeCountKey) == nil ? 1 : d.integer(forKey: ThemeStore.streakFreezeCountKey),
             goalMetToday: lastDoneDay == todayStr,
+            mascotEmoji: AnimalCardStore.equippedMascot?.emojiFallback,
             theme: ThemeStore.currentTheme
         )
     }
@@ -142,6 +145,10 @@ struct KalamStreakWidgetView: View {
                         .foregroundStyle(.white.opacity(0.75))
                 }
                 Spacer()
+                if let mascot = entry.mascotEmoji {
+                    Text(mascot)
+                        .font(.system(size: 16))
+                }
                 if entry.goalMetToday {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.caption)

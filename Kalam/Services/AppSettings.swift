@@ -102,6 +102,52 @@ final class AppSettings {
         }
     }
 
+    var quizTimerSeconds: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(quizTimerSeconds, forKey: ThemeStore.quizTimerSecondsKey)
+        }
+    }
+
+    var geminiEnabled: Bool {
+        didSet {
+            AppGroup.sharedDefaults.set(geminiEnabled, forKey: ThemeStore.geminiEnabledKey)
+        }
+    }
+
+    // MARK: - Egyptian Animal Mystery Packs & Collection
+
+    var animalCollection: [String: OwnedAnimalCardState] {
+        didSet {
+            AnimalCardStore.saveCollection(animalCollection)
+        }
+    }
+
+    var equippedMascotID: String? {
+        didSet {
+            if let equippedMascotID {
+                AppGroup.sharedDefaults.set(equippedMascotID, forKey: AnimalCardStore.equippedMascotKey)
+            } else {
+                AppGroup.sharedDefaults.removeObject(forKey: AnimalCardStore.equippedMascotKey)
+            }
+            WidgetCenter.shared.reloadTimelines(ofKind: "KalamStreakWidget")
+        }
+    }
+
+    var packsOpenedCount: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(packsOpenedCount, forKey: AnimalCardStore.packsOpenedKey)
+        }
+    }
+
+    var uniqueAnimalsOwnedCount: Int {
+        animalCollection.values.filter { $0.count > 0 }.count
+    }
+
+    var equippedMascot: AnimalCard? {
+        guard let equippedMascotID else { return nil }
+        return AnimalCardCatalog.all.first(where: { $0.id == equippedMascotID })
+    }
+
     // MARK: - Streak & Prize Unlocks
 
     var dailyStreakGoal: Int {
@@ -293,6 +339,11 @@ final class AppSettings {
         self.dailyQuizEndHour = d.object(forKey: ThemeStore.dailyQuizEndHourKey) == nil ? 21 : d.integer(forKey: ThemeStore.dailyQuizEndHourKey)
         self.dailyQuizEndMinute = d.object(forKey: ThemeStore.dailyQuizEndMinuteKey) == nil ? 0 : d.integer(forKey: ThemeStore.dailyQuizEndMinuteKey)
         self.quizSprintMode = QuizSprintMode(rawValue: d.string(forKey: ThemeStore.quizSprintModeKey) ?? "") ?? .mixAll
+        self.quizTimerSeconds = d.object(forKey: ThemeStore.quizTimerSecondsKey) == nil ? 60 : max(20, d.integer(forKey: ThemeStore.quizTimerSecondsKey))
+        self.geminiEnabled = d.object(forKey: ThemeStore.geminiEnabledKey) == nil ? true : d.bool(forKey: ThemeStore.geminiEnabledKey)
+        self.animalCollection = AnimalCardStore.loadCollection()
+        self.equippedMascotID = d.string(forKey: AnimalCardStore.equippedMascotKey)
+        self.packsOpenedCount = d.integer(forKey: AnimalCardStore.packsOpenedKey)
 
         // Streak & Rewards defaults
         self.dailyStreakGoal = d.object(forKey: ThemeStore.dailyStreakGoalKey) == nil ? 5 : max(1, d.integer(forKey: ThemeStore.dailyStreakGoalKey))
@@ -489,6 +540,57 @@ final class AppSettings {
         for idx in lockedApps.indices {
             lockedApps[idx].unlockedUntil = nil
         }
+    }
+
+    // MARK: - XP Penalties & Animal Mystery Pack Actions
+
+    /// Deducts XP for wrong quiz answers or timeouts (safely floored at 0).
+    func deductXP(_ amount: Int) {
+        guard amount > 0 else { return }
+        totalXP = max(0, totalXP - amount)
+        WidgetCenter.shared.reloadTimelines(ofKind: "KalamStreakWidget")
+    }
+
+    /// Spends 1,000 XP to open a 1-card Egyptian Animal Mystery Pack (pure RNG, no pity system).
+    func openAnimalMysteryPack() -> AnimalPackPullResult? {
+        guard totalXP >= AnimalCardStore.packCostXP else { return nil }
+        totalXP -= AnimalCardStore.packCostXP
+        packsOpenedCount += 1
+
+        let roll = AnimalCardStore.rollSingleCard()
+        var state = animalCollection[roll.card.id] ?? OwnedAnimalCardState()
+        let isNewCard = (state.count == 0)
+        let isNewFoil = roll.isFoil && !state.hasFoil
+
+        var refunded = 0
+        if state.count >= 3 && !isNewFoil {
+            refunded = AnimalCardStore.maxStarRefundXP
+            totalXP += refunded
+        }
+
+        state.count += 1
+        if roll.isFoil {
+            state.hasFoil = true
+            state.foilCount += 1
+        }
+        animalCollection[roll.card.id] = state
+
+        // Auto-equip first animal ever pulled as mascot if none equipped yet
+        if equippedMascotID == nil {
+            equippedMascotID = roll.card.id
+        }
+
+        WidgetCenter.shared.reloadTimelines(ofKind: "KalamStreakWidget")
+        Haptics.success()
+
+        return AnimalPackPullResult(
+            card: roll.card,
+            isFoil: roll.isFoil,
+            isNewCard: isNewCard,
+            isNewFoil: isNewFoil,
+            xpRefunded: refunded,
+            updatedState: state
+        )
     }
 
     private static func dayString(for date: Date) -> String {

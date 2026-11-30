@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "2.0.0",
+          "buildVersion": "14",
+          "date": "2026-11-30T21:48:17Z",
+          "localizedDescription": "Kalam v2.0.0: Gemini AI Egyptian Arabic spell-checker (free Google AI Studio key in Keychain + offline fallback), timed 5-word quizzes with XP penalties and Study Again priority list, 1,000 XP 1-card Egyptian Animal Mystery Packs with pure odds (Cat/Dog 3x common), 10% Foil variants, OpenMoji cartoon trading cards, dedicated My Cards collection page, Streak Widget mascot, plus updated README, DOCS, and real app screenshots!",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v2.0.0/Kalam.ipa",
+          "size": 2654109,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.5.0",
           "buildVersion": "13",
           "date": "2026-11-30T16:04:35Z",

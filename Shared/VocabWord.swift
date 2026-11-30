@@ -104,6 +104,11 @@ final class VocabWord {
     var counterpartPronunciation: String = ""
     var counterpartArabicScript: String = ""
 
+    // v2.0 fields (all defaulted for zero-data-loss SwiftData lightweight migration)
+    var vocalizedArabicScript: String = ""
+    var needsExtraStudy: Bool = false
+    var studyAgainClearStreak: Int = 0
+
     // Spaced repetition & mastery fields
     var isMastered: Bool
     var difficultyScore: Int
@@ -125,6 +130,8 @@ final class VocabWord {
         counterpartFranco: String = "",
         counterpartPronunciation: String = "",
         counterpartArabicScript: String = "",
+        vocalizedArabicScript: String = "",
+        needsExtraStudy: Bool = false,
         audioFileName: String? = nil,
         isMastered: Bool = false,
         difficultyScore: Int = 3,
@@ -145,6 +152,8 @@ final class VocabWord {
         self.counterpartFranco = counterpartFranco
         self.counterpartPronunciation = counterpartPronunciation
         self.counterpartArabicScript = counterpartArabicScript
+        self.vocalizedArabicScript = vocalizedArabicScript
+        self.needsExtraStudy = needsExtraStudy
         self.audioFileName = audioFileName
         self.isMastered = isMastered
         self.difficultyScore = difficultyScore
@@ -190,12 +199,41 @@ final class VocabWord {
         !isMastered && nextReviewDate <= Date()
     }
 
-    /// Weighted sampling weight so tougher ("Still Learning") words surface
-    /// more frequently in both flashcards and Home/Lock Screen widgets.
+    /// Weighted sampling weight so "Study Again" & tougher ("Still Learning") words
+    /// surface first in flashcards, quick quizzes, notifications, and Home/Lock Screen widgets.
     var selectionWeight: Int {
+        if needsExtraStudy {
+            return max(25, difficultyScore * 4 + 20)
+        }
         if isMastered { return 0 }
         let dueBonus = isDueForReview ? 3 : 0
         return max(1, difficultyScore * 2 + dueBonus)
+    }
+
+    /// Flags a word into the "Study Again" priority list after a wrong answer or timeout.
+    func markMissedInQuiz() {
+        isMastered = false
+        needsExtraStudy = true
+        studyAgainClearStreak = 0
+        streak = 0
+        timesReviewed += 1
+        difficultyScore = min(10, max(difficultyScore + 3, 7))
+        lastReviewed = Date()
+        nextReviewDate = Date()
+    }
+
+    /// Records a correct answer in a quiz sprint; 2 consecutive correct answers clears "Study Again".
+    func markCorrectInQuiz() {
+        timesReviewed += 1
+        lastReviewed = Date()
+        if needsExtraStudy {
+            studyAgainClearStreak += 1
+            if studyAgainClearStreak >= 2 {
+                needsExtraStudy = false
+                studyAgainClearStreak = 0
+            }
+        }
+        difficultyScore = max(1, difficultyScore - 1)
     }
 
     /// Called when user taps or swipes "Still Learning" during flashcard practice.
@@ -212,6 +250,13 @@ final class VocabWord {
     func markKnowIt() {
         timesReviewed += 1
         streak += 1
+        if needsExtraStudy {
+            studyAgainClearStreak += 1
+            if studyAgainClearStreak >= 2 {
+                needsExtraStudy = false
+                studyAgainClearStreak = 0
+            }
+        }
         difficultyScore = max(1, difficultyScore - 1)
         lastReviewed = Date()
 
@@ -224,6 +269,7 @@ final class VocabWord {
             nextReviewDate = Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()
         default:
             isMastered = true
+            needsExtraStudy = false
             difficultyScore = 0
             nextReviewDate = Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
         }

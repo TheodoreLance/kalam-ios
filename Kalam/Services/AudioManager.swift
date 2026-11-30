@@ -45,7 +45,13 @@ final class AudioManager: NSObject {
 
     /// Speaks an Egyptian Arabic word or phrase using on-device Arabic TTS.
     /// Uses vocalized Arabic (with harakat) when available so vowels sound accurate.
-    func speakArabic(arabicScript: String, franco: String, key: String, slow: Bool = false) {
+    func speakArabic(
+        arabicScript: String,
+        franco: String,
+        vocalizedArabic: String = "",
+        key: String,
+        slow: Bool = false
+    ) {
         if isRecording {
             stopRecording()
         }
@@ -60,7 +66,10 @@ final class AudioManager: NSObject {
         stopTTS()
         errorMessage = nil
 
-        let textToSpeak = Self.resolveVocalizedText(arabicScript: arabicScript, franco: franco)
+        let trimmedVocalized = vocalizedArabic.trimmingCharacters(in: .whitespacesAndNewlines)
+        let textToSpeak = trimmedVocalized.isEmpty
+            ? Self.resolveVocalizedText(arabicScript: arabicScript, franco: franco)
+            : trimmedVocalized
         guard !textToSpeak.isEmpty else {
             errorMessage = "Enter a word or Arabic script first to preview pronunciation."
             return

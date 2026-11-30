@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4585059A3B825F3E9B6CC674 /* AnimalCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DE8CF01946254218575D026 /* AnimalCard.swift */; };
+		F22E7E49309B5837856E98E4 /* AnimalCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DE8CF01946254218575D026 /* AnimalCard.swift */; };
+		D848042D65215F33B1C63B26 /* GeminiDictionaryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41D3D93ADE5958A58C4237DF /* GeminiDictionaryService.swift */; };
+		1BA3055AF7DA58B0863221A6 /* AnimalCardsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ECDF22A92DA5AA4B3736155 /* AnimalCardsViews.swift */; };
 		100000010000000000000001 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000010000000000000001 /* AppGroup.swift */; };
 		100000020000000000000001 /* VocabWord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000020000000000000001 /* VocabWord.swift */; };
 		100000030000000000000001 /* SeedData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000030000000000000001 /* SeedData.swift */; };
@@ -69,6 +73,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		2DE8CF01946254218575D026 /* AnimalCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimalCard.swift; sourceTree = "<group>"; };
+		41D3D93ADE5958A58C4237DF /* GeminiDictionaryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiDictionaryService.swift; sourceTree = "<group>"; };
+		7ECDF22A92DA5AA4B3736155 /* AnimalCardsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimalCardsViews.swift; sourceTree = "<group>"; };
 		200000010000000000000001 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
 		200000020000000000000001 /* VocabWord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabWord.swift; sourceTree = "<group>"; };
 		200000030000000000000001 /* SeedData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeedData.swift; sourceTree = "<group>"; };
@@ -123,6 +130,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		83450AE6E1415E1492D76979 /* Prizes */ = {
+			isa = PBXGroup;
+			children = (
+				7ECDF22A92DA5AA4B3736155 /* AnimalCardsViews.swift */,
+			);
+			path = Prizes;
+			sourceTree = "<group>";
+		};
 		600000010000000000000001 = {
 			isa = PBXGroup;
 			children = (
@@ -141,6 +156,7 @@
 				200000030000000000000001 /* SeedData.swift */,
 				200000040000000000000001 /* WidgetIntents.swift */,
 				200000250000000000000001 /* ThemeSettings.swift */,
+				2DE8CF01946254218575D026 /* AnimalCard.swift */,
 				200000260000000000000001 /* MiniDialogue.swift */,
 			);
 			path = Shared;
@@ -198,6 +214,7 @@
 				200000280000000000000001 /* Haptics.swift */,
 				200000290000000000000001 /* NotificationManager.swift */,
 				200000300000000000000001 /* WordAutoCompleter.swift */,
+				41D3D93ADE5958A58C4237DF /* GeminiDictionaryService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -211,6 +228,7 @@
 				600000090000000000000001 /* Vault */,
 				600000100000000000000001 /* Practice */,
 				600000110000000000000001 /* Settings */,
+				83450AE6E1415E1492D76979 /* Prizes */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -363,6 +381,9 @@
 				100000030000000000000001 /* SeedData.swift in Sources */,
 				100000040000000000000001 /* WidgetIntents.swift in Sources */,
 				100000280000000000000001 /* ThemeSettings.swift in Sources */,
+				4585059A3B825F3E9B6CC674 /* AnimalCard.swift in Sources */,
+				D848042D65215F33B1C63B26 /* GeminiDictionaryService.swift in Sources */,
+				1BA3055AF7DA58B0863221A6 /* AnimalCardsViews.swift in Sources */,
 				100000300000000000000001 /* MiniDialogue.swift in Sources */,
 				100000050000000000000001 /* KalamApp.swift in Sources */,
 				100000060000000000000001 /* AppTheme.swift in Sources */,
@@ -393,6 +414,7 @@
 				100000230000000000000001 /* SeedData.swift in Sources */,
 				100000240000000000000001 /* WidgetIntents.swift in Sources */,
 				100000290000000000000001 /* ThemeSettings.swift in Sources */,
+				F22E7E49309B5837856E98E4 /* AnimalCard.swift in Sources */,
 				100000310000000000000001 /* MiniDialogue.swift in Sources */,
 				100000250000000000000001 /* KalamWidgetProvider.swift in Sources */,
 				100000260000000000000001 /* KalamWordWidget.swift in Sources */,
@@ -419,13 +441,13 @@
 				APP_GROUP_ID = group.com.kalam.arabicvault;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 2.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -442,12 +464,12 @@
 				APP_GROUP_ID = group.com.kalam.arabicvault;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 2.0.0;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";

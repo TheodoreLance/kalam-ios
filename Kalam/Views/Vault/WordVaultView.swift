@@ -16,6 +16,7 @@ struct WordVaultView: View {
 
     enum StatusFilter: String, CaseIterable, Identifiable {
         case all = "All"
+        case studyAgain = "Study Again"
         case learning = "Learning"
         case mastered = "Mastered"
         var id: String { rawValue }
@@ -31,6 +32,7 @@ struct WordVaultView: View {
         words.filter { word in
             switch statusFilter {
             case .all: break
+            case .studyAgain: if !word.needsExtraStudy { return false }
             case .learning: if word.isMastered { return false }
             case .mastered: if !word.isMastered { return false }
             }
@@ -233,7 +235,15 @@ private struct WordRowView: View {
                         GenderBadgeView(gender: word.gender, compact: true)
                     }
 
-                    if word.isMastered {
+                    if word.needsExtraStudy {
+                        Text("Study Again")
+                            .font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.18))
+                            .foregroundStyle(.orange)
+                            .clipShape(Capsule())
+                    } else if word.isMastered {
                         Image(systemName: "checkmark.seal.fill")
                             .font(.caption)
                             .foregroundStyle(AppTheme.oliveSage)

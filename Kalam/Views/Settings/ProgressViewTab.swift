@@ -15,9 +15,12 @@ struct ProgressViewTab: View {
     @State private var showingCheatSheet = false
     @State private var showingSpellCheckSheet = false
     @State private var queuedNotificationCount = 0
+    @State private var geminiKeyInput = KeychainHelper.loadGeminiAPIKey()
+    @State private var isTestingGemini = false
 
     private let frequencyOptions = [1, 2, 3, 4, 6, 8, 12]
     private let dailyGoalOptions = [3, 5, 10, 15, 20]
+    private let quizTimerOptions = [30, 45, 60, 90]
 
     private var streakReminderTimeBinding: Binding<Date> {
         Binding(
@@ -167,6 +170,47 @@ struct ProgressViewTab: View {
                     Text("Streak & Reminders")
                 } footer: {
                     Text("If you haven't hit your daily goal yet, Kalam nudges you at your reminder time so you never lose your streak. Earn a Streak Freeze (🧊) every 7 days!")
+                }
+
+                // MARK: - Egyptian Animal Mystery Packs & Collection
+                Section {
+                    NavigationLink {
+                        AnimalPackShopView()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "gift.fill")
+                                .font(.title2)
+                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .background(settings.colorTheme.cardGradient)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Animal Mystery Packs (1,000 XP)")
+                                    .font(.headline)
+                                Text(settings.totalXP >= AnimalCardStore.packCostXP
+                                     ? "Ready to open! Pull 1 Egyptian Animal card (+ ✨ Foil chance)"
+                                     : "You have \(settings.totalXP)/\(AnimalCardStore.packCostXP) XP")
+                                    .font(.caption)
+                                    .foregroundStyle(settings.totalXP >= AnimalCardStore.packCostXP ? AppTheme.oliveSage : .secondary)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+
+                    NavigationLink {
+                        AnimalCollectionView()
+                    } label: {
+                        HStack {
+                            Label("My Animal Cards Collection", systemImage: "square.grid.2x2.fill")
+                            Spacer()
+                            Text("\(settings.uniqueAnimalsOwnedCount)/\(AnimalCardCatalog.all.count)")
+                                .font(.caption.monospacedDigit().weight(.bold))
+                                .foregroundStyle(settings.colorTheme.accentColor)
+                        }
+                    }
+                } header: {
+                    Text("Collectible Egyptian Animal Cards")
                 }
 
                 // MARK: - Prize Vault (Unlockable Custom App Icons)
@@ -411,11 +455,68 @@ struct ProgressViewTab: View {
                     Toggle("Show Pronunciation on Widgets", isOn: $bindableSettings.widgetShowPronunciation)
                 }
 
+                // MARK: - AI Spell-Checker (Gemini Flash Free Tier)
+                Section {
+                    Toggle("Use Gemini AI Spell-Checker", isOn: $bindableSettings.geminiEnabled)
+
+                    SecureField("Paste free Google AI Studio API key", text: $geminiKeyInput)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: geminiKeyInput) { _, newValue in
+                            KeychainHelper.saveGeminiAPIKey(newValue)
+                        }
+
+                    HStack {
+                        Button {
+                            isTestingGemini = true
+                            let key = geminiKeyInput
+                            Task {
+                                let res = await GeminiDictionaryService.testConnection(apiKey: key)
+                                await MainActor.run {
+                                    isTestingGemini = false
+                                    statusBanner = res.message
+                                }
+                            }
+                        } label: {
+                            if isTestingGemini {
+                                HStack(spacing: 6) {
+                                    ProgressView().controlSize(.small)
+                                    Text("Testing Gemini...")
+                                }
+                            } else {
+                                Label("Test Gemini Connection", systemImage: "sparkles")
+                            }
+                        }
+                        .disabled(geminiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isTestingGemini)
+
+                        Spacer()
+
+                        if !geminiKeyInput.isEmpty {
+                            Button("Clear", role: .destructive) {
+                                geminiKeyInput = ""
+                                KeychainHelper.deleteGeminiAPIKey()
+                                statusBanner = "Removed Gemini API key from Keychain."
+                            }
+                            .font(.caption)
+                        }
+                    }
+                } header: {
+                    Text("AI Egyptian Arabic Spell-Checker (Gemini)")
+                } footer: {
+                    Text("Get a free personal API key at aistudio.google.com/apikey. Stored securely in your iPhone Keychain—gives native Egyptian Arabic spell-checking, vocalized TTS harakat, and \"Did you mean?\" choices (falls back to offline dictionary if no signal).")
+                }
+
                 // MARK: - Quiz Notifications (Multiple Per Day + Quick Bursts)
                 Section {
                     Picker("5-Word Quiz Mode", selection: $bindableSettings.quizSprintMode) {
                         ForEach(QuizSprintMode.allCases) { mode in
                             Label(mode.displayName, systemImage: mode.systemImage).tag(mode)
+                        }
+                    }
+
+                    Picker("Quick Quiz Timer", selection: $bindableSettings.quizTimerSeconds) {
+                        ForEach(quizTimerOptions, id: \.self) { secs in
+                            Text("\(secs) seconds").tag(secs)
                         }
                     }
 
@@ -1137,8 +1238,14 @@ struct VaultSpellCheckSheet: View {
         let sound = word.franco
         let meaning = word.meaning
         let wordID = word.id
+        let useGemini = settings.geminiEnabled && KeychainHelper.hasGeminiAPIKey
         Task {
-            let hits = await WordAutoCompleter.lookupOnline(soundInput: sound, meaningInput: meaning)
+            var hits: [SpellCheckCandidate] = []
+            if useGemini, let gem = await GeminiDictionaryService.checkEgyptianArabic(soundInput: sound, meaningInput: meaning) {
+                hits = [SpellCheckCandidate(result: gem.outcome.primary, matchReason: "✨ Gemini Egyptian Arabic", score: 0.98)] + gem.outcome.candidates
+            } else {
+                hits = await WordAutoCompleter.lookupOnline(soundInput: sound, meaningInput: meaning)
+            }
             await MainActor.run {
                 checkingOnlineWordID = nil
                 onlineSuggestionsByWord[wordID] = hits

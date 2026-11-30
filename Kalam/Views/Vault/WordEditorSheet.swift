@@ -15,6 +15,7 @@ struct WordEditorSheet: View {
     @State private var franco: String
     @State private var pronunciation: String
     @State private var arabicScript: String
+    @State private var vocalizedArabicScript: String
     @State private var meaning: String
     @State private var notes: String
     @State private var selectedCategory: String
@@ -40,6 +41,7 @@ struct WordEditorSheet: View {
         _franco = State(initialValue: wordToEdit?.franco ?? "")
         _pronunciation = State(initialValue: wordToEdit?.pronunciation ?? "")
         _arabicScript = State(initialValue: wordToEdit?.arabicScript ?? "")
+        _vocalizedArabicScript = State(initialValue: wordToEdit?.vocalizedArabicScript ?? "")
         _meaning = State(initialValue: wordToEdit?.meaning ?? "")
         _notes = State(initialValue: wordToEdit?.notes ?? "")
         _gender = State(initialValue: wordToEdit?.gender ?? .neutral)
@@ -597,6 +599,57 @@ struct WordEditorSheet: View {
 
     private func runAutoComplete() {
         let originalInput = franco.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // If Gemini AI is enabled and a free API key is configured, query Gemini Flash first!
+        if settings.geminiEnabled && KeychainHelper.hasGeminiAPIKey {
+            isCheckingOnline = true
+            autoCompleteStatus = "Checking with Gemini AI Egyptian Arabic spell-checker..."
+            let soundSnapshot = franco
+            let meaningSnapshot = meaning
+            Task {
+                if let gemini = await GeminiDictionaryService.checkEgyptianArabic(soundInput: soundSnapshot, meaningInput: meaningSnapshot) {
+                    await MainActor.run {
+                        isCheckingOnline = false
+                        withAnimation(.snappy) {
+                            spellCheckStatus = gemini.outcome.status
+                            vocalizedArabicScript = gemini.vocalizedArabic
+                            switch gemini.outcome.status {
+                            case .exactVerified:
+                                Haptics.success()
+                                applyFields(from: gemini.outcome.primary, preserveUserMeaning: true)
+                                spellCheckCandidates = gemini.outcome.candidates
+                                autoCompleteStatus = gemini.summary ?? "✨ Gemini Egyptian Arabic Verified!"
+                            case .spellCorrected(let from, let to):
+                                Haptics.success()
+                                applyFields(from: gemini.outcome.primary, preserveUserMeaning: true)
+                                spellCheckCandidates = gemini.outcome.candidates
+                                autoCompleteStatus = gemini.summary ?? "✨ Gemini spell-checked: \"\(from)\" → \"\(to)\" (\(gemini.outcome.primary.arabicScript))."
+                            case .unsureChooseOption:
+                                Haptics.tap()
+                                spellCheckCandidates = gemini.outcome.candidates
+                                autoCompleteStatus = gemini.summary ?? "✨ Gemini found a few Egyptian Arabic possibilities — pick the right one below:"
+                            case .customUnverified:
+                                applyFields(from: gemini.outcome.primary, preserveUserMeaning: true)
+                                spellCheckCandidates = gemini.outcome.candidates
+                                autoCompleteStatus = "Custom phrase generated."
+                            }
+                        }
+                    }
+                    return
+                }
+                // Graceful fallback to offline + online dictionary if Gemini fails/offline
+                await MainActor.run {
+                    isCheckingOnline = false
+                    runOfflineAndOnlineAutoComplete(originalInput: originalInput)
+                }
+            }
+            return
+        }
+
+        runOfflineAndOnlineAutoComplete(originalInput: originalInput)
+    }
+
+    private func runOfflineAndOnlineAutoComplete(originalInput: String) {
         let outcome = WordAutoCompleter.checkAndSuggest(soundInput: franco, meaningInput: meaning)
 
         withAnimation(.snappy) {
@@ -739,6 +792,7 @@ struct WordEditorSheet: View {
             wordToEdit.counterpartFranco = trimmedCounterpartFranco
             wordToEdit.counterpartPronunciation = trimmedCounterpartPron
             wordToEdit.counterpartArabicScript = trimmedCounterpartArabic
+            wordToEdit.vocalizedArabicScript = vocalizedArabicScript
             wordToEdit.audioFileName = audioFileName
         } else {
             let newWord = VocabWord(
@@ -753,6 +807,7 @@ struct WordEditorSheet: View {
                 counterpartFranco: trimmedCounterpartFranco,
                 counterpartPronunciation: trimmedCounterpartPron,
                 counterpartArabicScript: trimmedCounterpartArabic,
+                vocalizedArabicScript: vocalizedArabicScript,
                 audioFileName: audioFileName
             )
             modelContext.insert(newWord)

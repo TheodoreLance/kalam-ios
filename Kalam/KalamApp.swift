@@ -59,11 +59,29 @@ struct KalamApp: App {
                 }
                 consumePendingShortcutAction()
                 WidgetCenter.shared.reloadAllTimelines()
+                #if DEBUG
+                let args = ProcessInfo.processInfo.arguments
+                if let idx = args.firstIndex(of: "-kalam-screen"), idx + 1 < args.count {
+                    switch args[idx + 1] {
+                    case "practice":
+                        deepLinkedTab = 1
+                    case "quick-add":
+                        quickAddSheetPresented = true
+                    case "app-lock":
+                        activeAppLockTarget = AppLockTarget(appName: "Instagram")
+                    default:
+                        break
+                    }
+                }
+                #endif
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
                     consumePendingShortcutAction()
                     settings.refreshDayBoundaryIfNeeded()
+                    #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("-kalam-screen") { return }
+                    #endif
                     topUpNotificationsIfEnabled()
                 }
             }
