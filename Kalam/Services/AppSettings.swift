@@ -305,7 +305,8 @@ final class AppSettings {
             Haptics.success()
         }
 
-        // Sync streak reminder so today's evening nag cancels once goal is met
+        // Sync streak widget & reminder so today's evening nag cancels once goal is met
+        WidgetCenter.shared.reloadTimelines(ofKind: "KalamStreakWidget")
         Task {
             _ = await NotificationManager.shared.rescheduleStreakReminder(
                 enabled: streakReminderEnabled,

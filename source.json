@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "1.2.2",
+          "buildVersion": "9",
+          "date": "2026-11-30T04:03:41Z",
+          "localizedDescription": "Added dedicated Kalam Streak widget for Home Screen (Small & Medium) and Lock Screen (Circular & Rectangular) with live daily goal progress, XP, and Streak Freezes.",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v1.2.2/Kalam.ipa",
+          "size": 1383806,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.2.1",
           "buildVersion": "8",
           "date": "2026-11-30T03:58:56Z",
