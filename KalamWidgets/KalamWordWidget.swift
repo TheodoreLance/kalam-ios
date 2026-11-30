@@ -22,7 +22,24 @@ struct KalamWordWidget: Widget {
 
 struct KalamWordWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: KalamWordEntry
+
+    private var isFullColor: Bool {
+        renderingMode == .fullColor
+    }
+
+    private var primaryText: Color {
+        isFullColor ? .white : .primary
+    }
+
+    private var secondaryText: Color {
+        isFullColor ? .white.opacity(0.86) : .secondary
+    }
+
+    private var accentHighlight: Color {
+        isFullColor ? Color(red: 0.92, green: 0.75, blue: 0.38) : .primary
+    }
 
     var body: some View {
         switch family {
@@ -45,13 +62,14 @@ struct KalamWordWidgetEntryView: View {
             HStack {
                 Text(WordCategory.shortLabel(for: entry.category).uppercased())
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Color(red: 0.90, green: 0.72, blue: 0.32))
+                    .foregroundStyle(accentHighlight)
+                    .widgetAccentable()
                     .lineLimit(1)
                 Spacer()
                 Button(intent: ToggleMeaningIntent()) {
                     Image(systemName: entry.hideMeaning ? "eye.slash.fill" : "eye.fill")
                         .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(secondaryText)
                 }
                 .buttonStyle(.plain)
             }
@@ -61,7 +79,7 @@ struct KalamWordWidgetEntryView: View {
             if !entry.arabicScript.isEmpty {
                 Text(entry.arabicScript)
                     .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(primaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .environment(\.layoutDirection, .rightToLeft)
@@ -70,18 +88,18 @@ struct KalamWordWidgetEntryView: View {
 
             Text(entry.franco)
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(primaryText)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
 
             if entry.hideMeaning {
                 Text("Tap eye to reveal")
                     .font(.caption2.italic())
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(secondaryText.opacity(0.8))
             } else {
                 Text(entry.meaning)
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.86))
+                    .foregroundStyle(secondaryText)
                     .lineLimit(2)
             }
 
@@ -93,9 +111,15 @@ struct KalamWordWidgetEntryView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
-                        .background(.white.opacity(0.18))
-                        .foregroundStyle(.white)
-                        .clipShape(Capsule())
+                        .foregroundStyle(primaryText)
+                        .background(
+                            Capsule()
+                                .fill(isFullColor ? .white.opacity(0.18) : .primary.opacity(0.14))
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(isFullColor ? .white.opacity(0.25) : .primary.opacity(0.45), lineWidth: 1)
+                        )
                 }
                 .buttonStyle(.plain)
 
@@ -104,22 +128,33 @@ struct KalamWordWidgetEntryView: View {
                         .font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Color(red: 0.32, green: 0.58, blue: 0.40))
-                        .foregroundStyle(.white)
-                        .clipShape(Capsule())
+                        .foregroundStyle(primaryText)
+                        .widgetAccentable()
+                        .background(
+                            Capsule()
+                                .fill(isFullColor ? Color(red: 0.25, green: 0.62, blue: 0.38) : .primary.opacity(0.22))
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(isFullColor ? .white.opacity(0.4) : .primary.opacity(0.7), lineWidth: 1.2)
+                        )
                 }
                 .buttonStyle(.plain)
             }
         }
         .containerBackground(for: .widget) {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.08, green: 0.33, blue: 0.37),
-                    Color(red: 0.05, green: 0.19, blue: 0.24)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            if isFullColor {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.08, green: 0.33, blue: 0.37),
+                        Color(red: 0.05, green: 0.19, blue: 0.24)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            } else {
+                Color.clear
+            }
         }
     }
 
@@ -129,18 +164,19 @@ struct KalamWordWidgetEntryView: View {
             HStack {
                 Label(WordCategory.shortLabel(for: entry.category), systemImage: WordCategory.icon(for: entry.category))
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color(red: 0.90, green: 0.72, blue: 0.32))
+                    .foregroundStyle(accentHighlight)
+                    .widgetAccentable()
 
                 Spacer()
 
                 Text("\(entry.learningRemaining) left")
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(secondaryText.opacity(0.85))
 
                 Button(intent: ToggleMeaningIntent()) {
                     Image(systemName: entry.hideMeaning ? "eye.slash.fill" : "eye.fill")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(secondaryText)
                         .padding(.leading, 4)
                 }
                 .buttonStyle(.plain)
@@ -150,14 +186,14 @@ struct KalamWordWidgetEntryView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.franco)
                         .font(.headline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(primaryText)
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
 
                     if !entry.pronunciation.isEmpty {
                         Text(entry.pronunciation)
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Color(red: 0.92, green: 0.75, blue: 0.38))
+                            .foregroundStyle(accentHighlight)
                             .lineLimit(1)
                     }
                 }
@@ -167,7 +203,7 @@ struct KalamWordWidgetEntryView: View {
                 if !entry.arabicScript.isEmpty {
                     Text(entry.arabicScript)
                         .font(.system(size: 26, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(primaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.65)
                         .environment(\.layoutDirection, .rightToLeft)
@@ -177,11 +213,11 @@ struct KalamWordWidgetEntryView: View {
             if entry.hideMeaning {
                 Text("Meaning hidden — tap eye to check")
                     .font(.caption.italic())
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(secondaryText.opacity(0.8))
             } else {
                 Text(entry.meaning)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.92))
+                    .foregroundStyle(secondaryText)
                     .lineLimit(2)
             }
 
@@ -193,9 +229,15 @@ struct KalamWordWidgetEntryView: View {
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
-                        .background(.white.opacity(0.18))
-                        .foregroundStyle(.white)
-                        .clipShape(Capsule())
+                        .foregroundStyle(primaryText)
+                        .background(
+                            Capsule()
+                                .fill(isFullColor ? .white.opacity(0.18) : .primary.opacity(0.14))
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(isFullColor ? .white.opacity(0.25) : .primary.opacity(0.45), lineWidth: 1)
+                        )
                 }
                 .buttonStyle(.plain)
 
@@ -204,22 +246,33 @@ struct KalamWordWidgetEntryView: View {
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
-                        .background(Color(red: 0.32, green: 0.58, blue: 0.40))
-                        .foregroundStyle(.white)
-                        .clipShape(Capsule())
+                        .foregroundStyle(primaryText)
+                        .widgetAccentable()
+                        .background(
+                            Capsule()
+                                .fill(isFullColor ? Color(red: 0.25, green: 0.62, blue: 0.38) : .primary.opacity(0.22))
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(isFullColor ? .white.opacity(0.4) : .primary.opacity(0.7), lineWidth: 1.2)
+                        )
                 }
                 .buttonStyle(.plain)
             }
         }
         .containerBackground(for: .widget) {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.08, green: 0.33, blue: 0.37),
-                    Color(red: 0.05, green: 0.19, blue: 0.24)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            if isFullColor {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.08, green: 0.33, blue: 0.37),
+                        Color(red: 0.05, green: 0.19, blue: 0.24)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            } else {
+                Color.clear
+            }
         }
     }
 

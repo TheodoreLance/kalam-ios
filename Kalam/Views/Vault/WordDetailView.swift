@@ -268,6 +268,22 @@ struct WordDetailView: View {
             }
 
             Button {
+                word.setMastered(!word.isMastered)
+                try? modelContext.save()
+                WidgetCenter.shared.reloadAllTimelines()
+            } label: {
+                Label(
+                    word.isMastered ? "Mastered (Tap to Unmark)" : "Mark as Mastered",
+                    systemImage: word.isMastered ? "checkmark.seal.fill" : "checkmark.seal"
+                )
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(word.isMastered ? AppTheme.oliveSage : AppTheme.nileTeal)
+
+            Button {
                 AppGroup.sharedDefaults.set(word.id.uuidString, forKey: AppGroup.currentWidgetWordIDKey)
                 WidgetCenter.shared.reloadAllTimelines()
             } label: {
