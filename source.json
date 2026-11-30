@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "1.2.1",
+          "buildVersion": "8",
+          "date": "2026-11-30T03:58:56Z",
+          "localizedDescription": "Updated all 4 unlockable streak app icons to clean color/gradient variants of the classic Kalam icon.",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v1.2.1/Kalam.ipa",
+          "size": 1363102,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.2.0",
           "buildVersion": "7",
           "date": "2026-11-30T03:49:58Z",
