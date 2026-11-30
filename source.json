@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "2.0.1",
+          "buildVersion": "15",
+          "date": "2026-11-30T23:05:06Z",
+          "localizedDescription": "App Lock Check AppIntent now runs silently in the background (openAppWhenRun = false) and returns True/False so iOS Shortcuts only opens Kalam when an app is actually locked.",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v2.0.1/Kalam.ipa",
+          "size": 2654836,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "2.0.0",
           "buildVersion": "14",
           "date": "2026-11-30T21:48:17Z",

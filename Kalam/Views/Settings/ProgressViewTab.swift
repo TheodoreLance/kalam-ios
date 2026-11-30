@@ -989,16 +989,17 @@ struct AppLockSettingsView: View {
 
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("1. Open Apple's **Shortcuts** app → tap **Automation** → **+**.")
-                    Text("2. Choose **App** → pick Instagram / TikTok / etc. → select **Is Opened** + **Run Immediately**.")
-                    Text("3. Add Action → search **Kalam** → pick **Check App Lock & Quiz** and type the app name (or use **Open URLs** with the copied `kalam://app-lock?app=...` link).")
-                    Text("4. Whenever you open that app after your cooldown expires, Kalam pops up the Arabic quiz. Pass it to unlock for \(settings.appLockUnlockMinutes) min and earn +25 XP!")
+                    Text("1. Open Apple's **Shortcuts** app -> tap **Automation** -> **+**.")
+                    Text("2. Choose **App** -> pick Instagram / TikTok / etc. -> select **Is Opened** + **Run Immediately**.")
+                    Text("3. Add Action 1: search **Kalam** -> **Check App Lock & Quiz** and enter the app name (runs silently in the background).")
+                    Text("4. Add Action 2: **If** `Check App Lock & Quiz` **is True** -> **Open URLs** with the copied `kalam://app-lock?app=...` link. Leave **Otherwise** empty.")
+                    Text("5. While unlocked (for \(settings.appLockUnlockMinutes) min), Instagram stays open without switching to Kalam!")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.vertical, 4)
             } header: {
-                Text("30-Second iOS Setup (Works with SideStore)")
+                Text("Silent Background iOS Setup (Works with SideStore)")
             }
         }
         .navigationTitle("App Lock & Quiz")

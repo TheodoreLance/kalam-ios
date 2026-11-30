@@ -129,12 +129,12 @@ struct RecordWordIntent: AppIntent {
     }
 }
 
-/// Runs inside an iOS Shortcuts "When App Is Opened" automation.
-/// If the app's unlock timer has expired, opens Kalam straight into the Arabic Unlock Quiz.
+/// Runs silently in the background inside an iOS Shortcuts "When App Is Opened" automation.
+/// Returns `true` if the app is locked and needs a quiz, or `false` if still within its unlock timer.
 struct AppLockCheckIntent: AppIntent {
     static var title: LocalizedStringResource = "Check App Lock & Quiz"
-    static var description = IntentDescription("Locks an app behind a quick Egyptian Arabic quiz when its unlock timer has expired.")
-    static var openAppWhenRun: Bool = true
+    static var description = IntentDescription("Checks silently in the background whether an app is locked. Returns True if a quiz is needed, or False if still unlocked.")
+    static var openAppWhenRun: Bool = false
 
     @Parameter(title: "App Name", default: "Instagram")
     var appName: String
@@ -148,13 +148,14 @@ struct AppLockCheckIntent: AppIntent {
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult {
-        if AppLockStore.needsQuiz(for: appName) {
+    func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
+        let locked = AppLockStore.needsQuiz(for: appName)
+        if locked {
             AppGroup.sharedDefaults.set(appName, forKey: AppLockStore.pendingAppKey)
         } else {
             AppGroup.sharedDefaults.removeObject(forKey: AppLockStore.pendingAppKey)
         }
-        return .result()
+        return .result(value: locked)
     }
 }
 
