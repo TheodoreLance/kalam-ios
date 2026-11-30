@@ -158,6 +158,81 @@ final class AppSettings {
         }
     }
 
+    // MARK: - Screen Time App Lock Settings
+
+    var appLockEnabled: Bool {
+        didSet {
+            AppGroup.sharedDefaults.set(appLockEnabled, forKey: AppLockStore.enabledKey)
+        }
+    }
+
+    var lockedApps: [LockedAppRule] {
+        didSet {
+            AppLockStore.saveApps(lockedApps)
+        }
+    }
+
+    var appLockQuestionsCount: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(appLockQuestionsCount, forKey: AppLockStore.questionsCountKey)
+        }
+    }
+
+    var appLockUnlockMinutes: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(appLockUnlockMinutes, forKey: AppLockStore.unlockMinutesKey)
+        }
+    }
+
+    var appLockQuizMode: AppLockQuizMode {
+        didSet {
+            AppGroup.sharedDefaults.set(appLockQuizMode.rawValue, forKey: AppLockStore.quizModeKey)
+        }
+    }
+
+    var appLockScheduleEnabled: Bool {
+        didSet {
+            AppGroup.sharedDefaults.set(appLockScheduleEnabled, forKey: AppLockStore.scheduleEnabledKey)
+        }
+    }
+
+    var appLockScheduleStartHour: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(appLockScheduleStartHour, forKey: AppLockStore.scheduleStartHourKey)
+        }
+    }
+
+    var appLockScheduleEndHour: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(appLockScheduleEndHour, forKey: AppLockStore.scheduleEndHourKey)
+        }
+    }
+
+    var appLockDailyFreePasses: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(appLockDailyFreePasses, forKey: AppLockStore.dailyFreePassesKey)
+        }
+    }
+
+    var appLockUnlocksToday: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(appLockUnlocksToday, forKey: AppLockStore.unlocksTodayKey)
+        }
+    }
+
+    var appLockTotalUnlocks: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(appLockTotalUnlocks, forKey: AppLockStore.totalUnlocksKey)
+        }
+    }
+
+    var remainingFreePassesToday: Int {
+        let today = Self.dayString(for: Date())
+        let storedDay = AppGroup.sharedDefaults.string(forKey: AppLockStore.freePassesDayKey) ?? ""
+        let used = (storedDay == today) ? AppGroup.sharedDefaults.integer(forKey: AppLockStore.freePassesUsedKey) : 0
+        return max(0, appLockDailyFreePasses - used)
+    }
+
     /// Transient celebration banner when the user completes their daily goal or unlocks a new prize.
     var latestPrizeBanner: String?
 
@@ -223,6 +298,21 @@ final class AppSettings {
         self.streakReminderHour = d.object(forKey: ThemeStore.streakReminderHourKey) == nil ? 20 : d.integer(forKey: ThemeStore.streakReminderHourKey)
         self.streakReminderMinute = d.object(forKey: ThemeStore.streakReminderMinuteKey) == nil ? 30 : d.integer(forKey: ThemeStore.streakReminderMinuteKey)
         self.selectedAppIcon = KalamAppIcon(rawValue: d.string(forKey: ThemeStore.selectedAppIconKey) ?? "") ?? .classic
+
+        // App Lock defaults
+        self.appLockEnabled = d.object(forKey: AppLockStore.enabledKey) == nil ? true : d.bool(forKey: AppLockStore.enabledKey)
+        self.lockedApps = AppLockStore.loadApps()
+        self.appLockQuestionsCount = d.object(forKey: AppLockStore.questionsCountKey) == nil ? 3 : max(1, d.integer(forKey: AppLockStore.questionsCountKey))
+        self.appLockUnlockMinutes = d.object(forKey: AppLockStore.unlockMinutesKey) == nil ? 15 : max(1, d.integer(forKey: AppLockStore.unlockMinutesKey))
+        self.appLockQuizMode = AppLockQuizMode(rawValue: d.string(forKey: AppLockStore.quizModeKey) ?? "") ?? .arabicToEnglish
+        self.appLockScheduleEnabled = d.bool(forKey: AppLockStore.scheduleEnabledKey)
+        self.appLockScheduleStartHour = d.object(forKey: AppLockStore.scheduleStartHourKey) == nil ? 8 : d.integer(forKey: AppLockStore.scheduleStartHourKey)
+        self.appLockScheduleEndHour = d.object(forKey: AppLockStore.scheduleEndHourKey) == nil ? 23 : d.integer(forKey: AppLockStore.scheduleEndHourKey)
+        self.appLockDailyFreePasses = d.object(forKey: AppLockStore.dailyFreePassesKey) == nil ? 1 : d.integer(forKey: AppLockStore.dailyFreePassesKey)
+        let todayStr = Self.dayString(for: Date())
+        let unlockDay = d.string(forKey: AppLockStore.unlocksDayKey) ?? ""
+        self.appLockUnlocksToday = (unlockDay == todayStr) ? d.integer(forKey: AppLockStore.unlocksTodayKey) : 0
+        self.appLockTotalUnlocks = d.integer(forKey: AppLockStore.totalUnlocksKey)
 
         refreshDayBoundaryIfNeeded()
     }
@@ -339,6 +429,58 @@ final class AppSettings {
                     completion(nil)
                 }
             }
+        }
+    }
+
+    // MARK: - App Lock Actions
+
+    func addCustomLockedApp(name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if !lockedApps.contains(where: { $0.appName.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            lockedApps.append(LockedAppRule(appName: trimmed, iconName: "app.fill", isEnabled: true))
+        }
+    }
+
+    func markAppUnlocked(appName: String, earnedByQuiz: Bool) {
+        let until = Date().addingTimeInterval(TimeInterval(appLockUnlockMinutes * 60))
+        if let idx = lockedApps.firstIndex(where: { $0.appName.caseInsensitiveCompare(appName) == .orderedSame }) {
+            lockedApps[idx].unlockedUntil = until
+        } else {
+            var rule = LockedAppRule(appName: appName, iconName: "app.fill", isEnabled: true)
+            rule.unlockedUntil = until
+            lockedApps.append(rule)
+        }
+
+        let today = Self.dayString(for: Date())
+        let storedDay = AppGroup.sharedDefaults.string(forKey: AppLockStore.unlocksDayKey) ?? ""
+        if storedDay != today {
+            AppGroup.sharedDefaults.set(today, forKey: AppLockStore.unlocksDayKey)
+            appLockUnlocksToday = 1
+        } else {
+            appLockUnlocksToday += 1
+        }
+        appLockTotalUnlocks += 1
+
+        if earnedByQuiz {
+            recordPracticeActivity(xp: 25, countsTowardGoal: true)
+        }
+    }
+
+    func useEmergencyPass(for appName: String) -> Bool {
+        guard remainingFreePassesToday > 0 else { return false }
+        let today = Self.dayString(for: Date())
+        let storedDay = AppGroup.sharedDefaults.string(forKey: AppLockStore.freePassesDayKey) ?? ""
+        let used = (storedDay == today) ? AppGroup.sharedDefaults.integer(forKey: AppLockStore.freePassesUsedKey) : 0
+        AppGroup.sharedDefaults.set(today, forKey: AppLockStore.freePassesDayKey)
+        AppGroup.sharedDefaults.set(used + 1, forKey: AppLockStore.freePassesUsedKey)
+        markAppUnlocked(appName: appName, earnedByQuiz: false)
+        return true
+    }
+
+    func relockAllApps() {
+        for idx in lockedApps.indices {
+            lockedApps[idx].unlockedUntil = nil
         }
     }
 

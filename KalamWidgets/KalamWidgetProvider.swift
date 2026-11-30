@@ -30,7 +30,7 @@ struct KalamWordEntry: TimelineEntry {
         notes: "Said when someone arrives safely from a trip",
         category: WordCategory.greetings.rawValue,
         gender: .neutral,
-        hideMeaning: false,
+        hideMeaning: true,
         learningRemaining: 102,
         masteredCount: 0,
         totalCount: 102,
@@ -76,7 +76,10 @@ struct KalamWidgetProvider: TimelineProvider {
         let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
         let masteredCount = words.filter(\.isMastered).count
         let learningCount = words.count - masteredCount
-        let hideMeaning = defaults.bool(forKey: AppGroup.widgetHideMeaningKey)
+        // Auto-hide English by default unless explicitly revealed via eye toggle
+        let hideMeaning = defaults.object(forKey: AppGroup.widgetHideMeaningKey) == nil
+            ? true
+            : defaults.bool(forKey: AppGroup.widgetHideMeaningKey)
         let theme = ThemeStore.currentTheme
         let showArabic = ThemeStore.widgetShowArabic
         let showPronunciation = ThemeStore.widgetShowPronunciation

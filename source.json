@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "1.3.0",
+          "buildVersion": "10",
+          "date": "2026-11-30T13:15:56Z",
+          "localizedDescription": "Fixed quiz crash bugs, widgets now auto-hide English by default, tapping any word widget opens that exact word in Kalam, plus new customizable Screen Time App Lock & Arabic Unlock Quiz!",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v1.3.0/Kalam.ipa",
+          "size": 1471259,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.2.2",
           "buildVersion": "9",
           "date": "2026-11-30T04:03:41Z",

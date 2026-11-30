@@ -29,7 +29,8 @@ struct NextWordIntent: AppIntent {
         if let nextWord = VocabWord.pickWeightedWord(from: words, excluding: currentID) {
             defaults.set(nextWord.id.uuidString, forKey: AppGroup.currentWidgetWordIDKey)
         }
-        defaults.set(false, forKey: AppGroup.widgetHideMeaningKey)
+        // Always auto-hide English when advancing to a new word
+        defaults.set(true, forKey: AppGroup.widgetHideMeaningKey)
 
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
@@ -72,6 +73,7 @@ struct MarkMasteredIntent: AppIntent {
         } else {
             defaults.removeObject(forKey: AppGroup.currentWidgetWordIDKey)
         }
+        defaults.set(true, forKey: AppGroup.widgetHideMeaningKey)
 
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
@@ -88,7 +90,9 @@ struct ToggleMeaningIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let defaults = AppGroup.sharedDefaults
-        let currentlyHidden = defaults.bool(forKey: AppGroup.widgetHideMeaningKey)
+        let currentlyHidden = defaults.object(forKey: AppGroup.widgetHideMeaningKey) == nil
+            ? true
+            : defaults.bool(forKey: AppGroup.widgetHideMeaningKey)
         defaults.set(!currentlyHidden, forKey: AppGroup.widgetHideMeaningKey)
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
@@ -125,6 +129,35 @@ struct RecordWordIntent: AppIntent {
     }
 }
 
+/// Runs inside an iOS Shortcuts "When App Is Opened" automation.
+/// If the app's unlock timer has expired, opens Kalam straight into the Arabic Unlock Quiz.
+struct AppLockCheckIntent: AppIntent {
+    static var title: LocalizedStringResource = "Check App Lock & Quiz"
+    static var description = IntentDescription("Locks an app behind a quick Egyptian Arabic quiz when its unlock timer has expired.")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "App Name", default: "Instagram")
+    var appName: String
+
+    init() {
+        self.appName = "Instagram"
+    }
+
+    init(appName: String) {
+        self.appName = appName
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        if AppLockStore.needsQuiz(for: appName) {
+            AppGroup.sharedDefaults.set(appName, forKey: AppLockStore.pendingAppKey)
+        } else {
+            AppGroup.sharedDefaults.removeObject(forKey: AppLockStore.pendingAppKey)
+        }
+        return .result()
+    }
+}
+
 /// Exposes 1-tap Kalam shortcuts automatically in iOS Shortcuts, Action Button, and Siri.
 struct KalamShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -145,6 +178,15 @@ struct KalamShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Record Arabic Word",
             systemImageName: "mic.circle.fill"
+        )
+        AppShortcut(
+            intent: AppLockCheckIntent(),
+            phrases: [
+                "Unlock app with \(.applicationName)",
+                "Check app lock in \(.applicationName)"
+            ],
+            shortTitle: "App Lock Quiz",
+            systemImageName: "lock.shield.fill"
         )
     }
 }

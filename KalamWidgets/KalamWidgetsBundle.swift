@@ -113,18 +113,21 @@ struct KalamStreakWidgetView: View {
     let entry: StreakWidgetEntry
 
     var body: some View {
-        switch family {
-        case .systemSmall:
-            smallView
-        case .systemMedium:
-            mediumView
-        case .accessoryCircular:
-            circularLockView
-        case .accessoryRectangular:
-            rectangularLockView
-        default:
-            smallView
+        Group {
+            switch family {
+            case .systemSmall:
+                smallView
+            case .systemMedium:
+                mediumView
+            case .accessoryCircular:
+                circularLockView
+            case .accessoryRectangular:
+                rectangularLockView
+            default:
+                smallView
+            }
         }
+        .widgetURL(URL(string: "kalam://practice"))
     }
 
     private var smallView: some View {

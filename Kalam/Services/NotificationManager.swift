@@ -3,8 +3,18 @@ import SwiftData
 import UserNotifications
 import WidgetKit
 
-/// Schedules multiple Egyptian Arabic quiz notifications per day (up to 60 queued ahead)
-/// plus instant on-demand quiz bursts, with interactive long-press actions.
+/// Pure value-type snapshot so async notification scheduling never touches SwiftData `@Model` objects across `await`.
+private struct QuizWordSnapshot: Sendable {
+    let id: UUID
+    let franco: String
+    let arabicScript: String
+    let meaning: String
+    let isMastered: Bool
+    let weight: Int
+}
+
+/// Schedules multiple Egyptian Arabic quiz notifications per day (up to 60 queued ahead),
+/// instant on-demand quiz bursts, and daily Streak Saver reminders.
 @MainActor
 final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationManager()
@@ -13,11 +23,15 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static let revealActionID = "KALAM_REVEAL_ACTION"
     static let masteredActionID = "KALAM_MASTERED_ACTION"
 
-    private static let maxQueuedDaily = 60
+    private static let maxQueuedDaily = 50
 
+    private weak var modelContainer: ModelContainer?
     var onOpenWordID: ((UUID) -> Void)?
 
-    func configure() {
+    func configure(modelContainer: ModelContainer? = nil) {
+        if let modelContainer {
+            self.modelContainer = modelContainer
+        }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
 
@@ -51,10 +65,36 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     func pendingQuizCount() async -> Int {
         let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
-        return requests.filter { $0.identifier.hasPrefix("kalam.") }.count
+        return requests.filter { $0.identifier.hasPrefix("kalam.daily.") || $0.identifier.hasPrefix("kalam.burst.") }.count
     }
 
-    /// Schedules up to 60 upcoming quiz notifications spaced evenly between
+    private func snapshotWords(_ words: [VocabWord]) -> [QuizWordSnapshot] {
+        words.map { word in
+            QuizWordSnapshot(
+                id: word.id,
+                franco: word.franco,
+                arabicScript: word.arabicScript,
+                meaning: word.meaning,
+                isMastered: word.isMastered,
+                weight: max(1, word.selectionWeight)
+            )
+        }
+    }
+
+    private func pickWeighted(from pool: [QuizWordSnapshot]) -> QuizWordSnapshot? {
+        guard !pool.isEmpty else { return nil }
+        let total = pool.reduce(0) { $0 + max(1, $1.weight) }
+        guard total > 0 else { return pool.randomElement() }
+        var roll = Int.random(in: 0..<total)
+        for item in pool {
+            let w = max(1, item.weight)
+            if roll < w { return item }
+            roll -= w
+        }
+        return pool.last
+    }
+
+    /// Schedules up to 50 upcoming quiz notifications spaced evenly between
     /// `startHour:startMinute` and `endHour:endMinute`, `perDay` times per day.
     func rescheduleDailyQuiz(
         enabled: Bool,
@@ -65,6 +105,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         endMinute: Int,
         words: [VocabWord]
     ) async -> (granted: Bool, scheduledCount: Int) {
+        // Snapshot synchronously before any await
+        let snapshots = snapshotWords(words)
+
         let center = UNUserNotificationCenter.current()
         let existing = await center.pendingNotificationRequests()
         let dailyIDs = existing.map(\.identifier).filter { $0.hasPrefix("kalam.daily.") }
@@ -74,8 +117,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let granted = await requestPermission()
         guard granted else { return (false, 0) }
 
-        let pool = words.filter { !$0.isMastered }
-        let candidates = pool.isEmpty ? words : pool
+        let learning = snapshots.filter { !$0.isMastered }
+        let candidates = learning.isEmpty ? snapshots : learning
         guard !candidates.isEmpty else { return (true, 0) }
 
         let clampedPerDay = max(1, min(12, perDay))
@@ -85,7 +128,6 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             endTotalMinutes = min(23 * 60 + 45, startTotalMinutes + 600)
         }
 
-        // Compute evenly spaced minute-of-day slots
         var dailySlots: [Int] = []
         if clampedPerDay == 1 {
             dailySlots = [startTotalMinutes]
@@ -118,7 +160,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                     continue
                 }
 
-                guard let word = VocabWord.pickWeightedWord(from: remaining) ?? candidates.randomElement() else {
+                guard let word = pickWeighted(from: remaining) ?? candidates.randomElement() else {
                     continue
                 }
                 remaining.removeAll { $0.id == word.id }
@@ -143,10 +185,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     /// Sends 1 test notification in 5 seconds.
     func sendTestNotification(words: [VocabWord]) async -> Bool {
+        let snapshots = snapshotWords(words)
+        let learning = snapshots.filter { !$0.isMastered }
+        let candidates = learning.isEmpty ? snapshots : learning
+        guard let word = pickWeighted(from: candidates) else { return false }
+
         let granted = await requestPermission()
         guard granted else { return false }
 
-        guard let word = VocabWord.pickWeightedWord(from: words) else { return false }
         let content = makeQuizContent(for: word)
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)
         let request = UNNotificationRequest(
@@ -160,19 +206,20 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     /// Sends an on-demand burst of `count` quiz notifications spaced `intervalSeconds` apart.
     func sendQuizBurst(count: Int, intervalSeconds: TimeInterval, words: [VocabWord]) async -> (granted: Bool, sent: Int) {
+        let snapshots = snapshotWords(words)
+        let learning = snapshots.filter { !$0.isMastered }
+        let candidates = learning.isEmpty ? snapshots : learning
+        guard !candidates.isEmpty else { return (true, 0) }
+
         let granted = await requestPermission()
         guard granted else { return (false, 0) }
-
-        let pool = words.filter { !$0.isMastered }
-        let candidates = pool.isEmpty ? words : pool
-        guard !candidates.isEmpty else { return (true, 0) }
 
         let center = UNUserNotificationCenter.current()
         var remaining = candidates
         var sent = 0
 
         for i in 0..<max(1, min(10, count)) {
-            guard let word = VocabWord.pickWeightedWord(from: remaining) ?? candidates.randomElement() else {
+            guard let word = pickWeighted(from: remaining) ?? candidates.randomElement() else {
                 break
             }
             remaining.removeAll { $0.id == word.id }
@@ -251,7 +298,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         return true
     }
 
-    private func makeQuizContent(for word: VocabWord) -> UNMutableNotificationContent {
+    private func makeQuizContent(for word: QuizWordSnapshot) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = "Kalam Quiz 🇪🇬"
         content.subtitle = "Long-press for actions • Tap to reveal"
@@ -266,28 +313,31 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         return content
     }
 
-    // MARK: - UNUserNotificationCenterDelegate
+    // MARK: - UNUserNotificationCenterDelegate (Completion-handler signatures avoid Swift 6 / iOS 18 actor assertion crashes)
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
     }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let userInfo = response.notification.request.content.userInfo
         let wordIDString = userInfo["wordID"] as? String
         let actionID = response.actionIdentifier
 
-        await MainActor.run {
+        Task { @MainActor in
+            defer { completionHandler() }
             guard let wordIDString, let uuid = UUID(uuidString: wordIDString) else { return }
 
             if actionID == Self.masteredActionID {
-                let container = AppGroup.makeModelContainer()
+                let container = self.modelContainer ?? AppGroup.makeModelContainer()
                 let context = container.mainContext
                 let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
                 if let match = words.first(where: { $0.id == uuid }) {

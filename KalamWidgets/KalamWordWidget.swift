@@ -48,21 +48,28 @@ struct KalamWordWidgetEntryView: View {
         return min(1, max(0, Double(entry.masteredCount) / Double(entry.totalCount)))
     }
 
+    private var wordDeepLinkURL: URL? {
+        URL(string: "kalam://word/\(entry.wordID)")
+    }
+
     var body: some View {
-        switch family {
-        case .systemSmall:
-            smallHomeView
-        case .systemMedium:
-            mediumHomeView
-        case .systemLarge:
-            largeHomeView
-        case .accessoryRectangular:
-            lockScreenRectangularView
-        case .accessoryInline:
-            lockScreenInlineView
-        default:
-            smallHomeView
+        Group {
+            switch family {
+            case .systemSmall:
+                smallHomeView
+            case .systemMedium:
+                mediumHomeView
+            case .systemLarge:
+                largeHomeView
+            case .accessoryRectangular:
+                lockScreenRectangularView
+            case .accessoryInline:
+                lockScreenInlineView
+            default:
+                smallHomeView
+            }
         }
+        .widgetURL(wordDeepLinkURL)
     }
 
     // MARK: - Home Screen (Small)
@@ -475,16 +482,23 @@ struct KalamWordWidgetEntryView: View {
                 }
             }
 
-            Text(entry.meaning)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
+            if entry.hideMeaning {
+                Text(entry.showPronunciation && !entry.pronunciation.isEmpty ? entry.pronunciation : "Tap to reveal in Kalam")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            } else {
+                Text(entry.meaning)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
 
-            if entry.showPronunciation && !entry.pronunciation.isEmpty {
-                Text(entry.pronunciation)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
+                if entry.showPronunciation && !entry.pronunciation.isEmpty {
+                    Text(entry.pronunciation)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
             }
         }
         .padding(.horizontal, 2)
@@ -495,7 +509,7 @@ struct KalamWordWidgetEntryView: View {
 
     // MARK: - Lock Screen (Accessory Inline)
     private var lockScreenInlineView: some View {
-        Text("\(entry.franco) • \(entry.meaning)")
+        Text(entry.hideMeaning ? "\(entry.franco) \(entry.arabicScript)" : "\(entry.franco) • \(entry.meaning)")
             .containerBackground(for: .widget) {
                 Color.clear
             }

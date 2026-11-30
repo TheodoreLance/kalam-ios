@@ -13,10 +13,11 @@ struct FlashcardDeckView: View {
     @State private var englishFirst = false
     @State private var showingCheatSheet = false
 
-    @State private var sessionQueue: [VocabWord] = []
+    @State private var sessionWordIDs: [UUID] = []
     @State private var currentIndex = 0
     @State private var isFlipped = false
     @State private var dragOffset: CGSize = .zero
+    @State private var isTransitioningCard = false
     @State private var reviewedCount = 0
     @State private var knownCount = 0
     @State private var sessionFinished = false
@@ -25,8 +26,9 @@ struct FlashcardDeckView: View {
     private let swipeThreshold: CGFloat = 105
 
     private var currentWord: VocabWord? {
-        guard currentIndex >= 0 && currentIndex < sessionQueue.count else { return nil }
-        return sessionQueue[currentIndex]
+        guard currentIndex >= 0 && currentIndex < sessionWordIDs.count else { return nil }
+        let targetID = sessionWordIDs[currentIndex]
+        return allWords.first(where: { $0.id == targetID })
     }
 
     var body: some View {
@@ -148,7 +150,7 @@ struct FlashcardDeckView: View {
                 FrancoCheatSheetView()
             }
             .onAppear {
-                if sessionQueue.isEmpty && !sessionFinished {
+                if sessionWordIDs.isEmpty && !sessionFinished {
                     buildSession()
                 }
             }
@@ -219,7 +221,7 @@ struct FlashcardDeckView: View {
     private var progressBar: some View {
         VStack(spacing: 6) {
             HStack {
-                Text("Card \(min(currentIndex + 1, sessionQueue.count)) of \(sessionQueue.count)")
+                Text("Card \(min(currentIndex + 1, max(1, sessionWordIDs.count))) of \(max(1, sessionWordIDs.count))")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -227,7 +229,7 @@ struct FlashcardDeckView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppTheme.oliveSage)
             }
-            ProgressView(value: Double(currentIndex), total: Double(max(1, sessionQueue.count)))
+            ProgressView(value: Double(min(currentIndex, sessionWordIDs.count)), total: Double(max(1, sessionWordIDs.count)))
                 .tint(settings.colorTheme.accentColor)
         }
         .padding(.horizontal)
@@ -320,8 +322,9 @@ struct FlashcardDeckView: View {
     }
 
     private func buildSession() {
-        audioManager.stopPlayback()
+        audioManager.stopAllAudio()
         sessionFinished = false
+        isTransitioningCard = false
         currentIndex = 0
         isFlipped = false
         dragOffset = .zero
@@ -335,22 +338,25 @@ struct FlashcardDeckView: View {
         }
 
         var remaining = pool
-        var picked: [VocabWord] = []
+        var pickedIDs: [UUID] = []
         let targetCount = min(sessionLimit, remaining.count)
 
-        while picked.count < targetCount, !remaining.isEmpty {
+        while pickedIDs.count < targetCount, !remaining.isEmpty {
             if let next = VocabWord.pickWeightedWord(from: remaining) {
-                picked.append(next)
+                pickedIDs.append(next.id)
                 remaining.removeAll { $0.id == next.id }
             } else {
                 break
             }
         }
 
-        sessionQueue = picked
+        sessionWordIDs = pickedIDs
     }
 
     private func swipeOut(word: VocabWord, knewIt: Bool) {
+        guard !isTransitioningCard else { return }
+        isTransitioningCard = true
+
         if knewIt {
             Haptics.success()
         } else {
@@ -368,6 +374,7 @@ struct FlashcardDeckView: View {
             } else {
                 handleStillLearning(word)
             }
+            isTransitioningCard = false
         }
     }
 
@@ -380,9 +387,9 @@ struct FlashcardDeckView: View {
         settings.recordPracticeActivity(xp: 10, countsTowardGoal: true)
         reviewedCount += 1
 
-        if sessionQueue.count < 25 {
-            let reinsertIndex = min(currentIndex + 3, sessionQueue.count)
-            sessionQueue.insert(word, at: reinsertIndex)
+        if sessionWordIDs.count < 25 {
+            let reinsertIndex = min(currentIndex + 3, sessionWordIDs.count)
+            sessionWordIDs.insert(word.id, at: reinsertIndex)
         }
 
         advance()
@@ -405,7 +412,7 @@ struct FlashcardDeckView: View {
     private func advance() {
         withAnimation(.snappy) {
             isFlipped = false
-            if currentIndex + 1 < sessionQueue.count {
+            if currentIndex + 1 < sessionWordIDs.count {
                 currentIndex += 1
             } else {
                 sessionFinished = true

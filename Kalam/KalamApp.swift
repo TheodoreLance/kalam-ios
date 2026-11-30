@@ -2,6 +2,11 @@ import SwiftData
 import SwiftUI
 import WidgetKit
 
+struct AppLockTarget: Identifiable, Hashable {
+    let id = UUID()
+    let appName: String
+}
+
 @main
 struct KalamApp: App {
     @Environment(\.scenePhase) private var scenePhase
@@ -12,13 +17,15 @@ struct KalamApp: App {
     @State private var quickAddSheetPresented = false
     @State private var quickAddAutoRecord = false
     @State private var deepLinkedWordID: UUID?
+    @State private var deepLinkedTab: Int?
+    @State private var activeAppLockTarget: AppLockTarget?
 
     init() {
         let container = AppGroup.makeModelContainer()
         self.modelContainer = container
         SeedData.seedIfNeeded(in: container.mainContext)
         DialogueSeedData.seedIfNeeded(in: container.mainContext)
-        NotificationManager.shared.configure()
+        NotificationManager.shared.configure(modelContainer: container)
     }
 
     var body: some Scene {
@@ -26,29 +33,31 @@ struct KalamApp: App {
             MainTabView(
                 showingQuickAdd: $quickAddSheetPresented,
                 quickAddAutoRecord: $quickAddAutoRecord,
-                deepLinkedWordID: $deepLinkedWordID
+                deepLinkedWordID: $deepLinkedWordID,
+                deepLinkedTab: $deepLinkedTab,
+                activeAppLockTarget: $activeAppLockTarget
             )
-                .environment(audioManager)
-                .environment(settings)
-                .tint(settings.colorTheme.accentColor)
-                .preferredColorScheme(settings.appearanceMode.colorScheme)
-                .onOpenURL { url in
-                    handleDeepLink(url)
+            .environment(audioManager)
+            .environment(settings)
+            .tint(settings.colorTheme.accentColor)
+            .preferredColorScheme(settings.appearanceMode.colorScheme)
+            .onOpenURL { url in
+                handleDeepLink(url)
+            }
+            .onAppear {
+                NotificationManager.shared.onOpenWordID = { uuid in
+                    deepLinkedWordID = uuid
                 }
-                .onAppear {
-                    NotificationManager.shared.onOpenWordID = { uuid in
-                        deepLinkedWordID = uuid
-                    }
+                consumePendingShortcutAction()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
                     consumePendingShortcutAction()
-                    WidgetCenter.shared.reloadAllTimelines()
+                    settings.refreshDayBoundaryIfNeeded()
+                    topUpNotificationsIfEnabled()
                 }
-                .onChange(of: scenePhase) { _, newPhase in
-                    if newPhase == .active {
-                        consumePendingShortcutAction()
-                        settings.refreshDayBoundaryIfNeeded()
-                        topUpNotificationsIfEnabled()
-                    }
-                }
+            }
         }
         .modelContainer(modelContainer)
     }
@@ -80,6 +89,14 @@ struct KalamApp: App {
 
     private func consumePendingShortcutAction() {
         let defaults = AppGroup.sharedDefaults
+
+        if let pendingApp = defaults.string(forKey: AppLockStore.pendingAppKey), !pendingApp.isEmpty {
+            defaults.removeObject(forKey: AppLockStore.pendingAppKey)
+            if AppLockStore.needsQuiz(for: pendingApp) {
+                activeAppLockTarget = AppLockTarget(appName: pendingApp)
+            }
+        }
+
         guard let action = defaults.string(forKey: QuickAddLaunchKey.pendingAction) else { return }
         defaults.removeObject(forKey: QuickAddLaunchKey.pendingAction)
 
@@ -97,16 +114,28 @@ struct KalamApp: App {
 
     private func handleDeepLink(_ url: URL) {
         guard url.scheme?.lowercased() == "kalam" else { return }
-        switch url.host?.lowercased() {
+        let host = url.host?.lowercased() ?? ""
+        switch host {
         case "quick-add":
             let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
             let recordFlag = comps?.queryItems?.first(where: { $0.name == "record" })?.value == "1"
             quickAddAutoRecord = recordFlag
             quickAddSheetPresented = true
         case "word":
-            if let idStr = url.pathComponents.dropFirst().first,
-               let uuid = UUID(uuidString: idStr) {
+            let idStr = url.pathComponents.dropFirst().first
+                ?? URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value
+            if let idStr, let uuid = UUID(uuidString: idStr) {
                 deepLinkedWordID = uuid
+            }
+        case "practice":
+            deepLinkedTab = 1
+        case "app-lock", "applock":
+            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let appName = comps?.queryItems?.first(where: { $0.name == "app" })?.value
+                ?? url.pathComponents.dropFirst().first
+                ?? "Locked App"
+            if AppLockStore.needsQuiz(for: appName) {
+                activeAppLockTarget = AppLockTarget(appName: appName)
             }
         default:
             break

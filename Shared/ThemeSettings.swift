@@ -290,3 +290,118 @@ enum ThemeStore {
         return AppGroup.sharedDefaults.bool(forKey: widgetShowPronunciationKey)
     }
 }
+
+// MARK: - Screen Time App Lock & Quiz Configuration (Shared with Shortcuts & Widgets)
+
+enum AppLockQuizMode: String, CaseIterable, Identifiable, Codable {
+    case arabicToEnglish = "arToEn"
+    case englishToArabic = "enToAr"
+    case mixed = "mixed"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .arabicToEnglish: return "Arabic → English"
+        case .englishToArabic: return "English → Arabic"
+        case .mixed: return "Mixed"
+        }
+    }
+}
+
+struct LockedAppRule: Codable, Identifiable, Hashable {
+    var id: UUID = UUID()
+    var appName: String
+    var iconName: String
+    var isEnabled: Bool
+    var unlockedUntil: Date?
+
+    var isCurrentlyUnlocked: Bool {
+        guard let unlockedUntil else { return false }
+        return unlockedUntil > Date()
+    }
+
+    var remainingMinutes: Int {
+        guard let unlockedUntil else { return 0 }
+        let secs = unlockedUntil.timeIntervalSinceNow
+        guard secs > 0 else { return 0 }
+        return max(1, Int(ceil(secs / 60.0)))
+    }
+}
+
+enum AppLockStore {
+    static let enabledKey = "kalam.applock.enabled"
+    static let appsJSONKey = "kalam.applock.appsJSON"
+    static let questionsCountKey = "kalam.applock.questionsCount"
+    static let unlockMinutesKey = "kalam.applock.unlockMinutes"
+    static let quizModeKey = "kalam.applock.quizMode"
+    static let scheduleEnabledKey = "kalam.applock.scheduleEnabled"
+    static let scheduleStartHourKey = "kalam.applock.scheduleStartHour"
+    static let scheduleEndHourKey = "kalam.applock.scheduleEndHour"
+    static let dailyFreePassesKey = "kalam.applock.dailyFreePasses"
+    static let freePassesUsedKey = "kalam.applock.freePassesUsed"
+    static let freePassesDayKey = "kalam.applock.freePassesDay"
+    static let unlocksTodayKey = "kalam.applock.unlocksToday"
+    static let unlocksDayKey = "kalam.applock.unlocksDay"
+    static let totalUnlocksKey = "kalam.applock.totalUnlocks"
+    static let pendingAppKey = "kalam.applock.pendingApp"
+
+    static var defaultApps: [LockedAppRule] {
+        [
+            LockedAppRule(appName: "Instagram", iconName: "camera.fill", isEnabled: true),
+            LockedAppRule(appName: "TikTok", iconName: "music.note", isEnabled: true),
+            LockedAppRule(appName: "YouTube", iconName: "play.rectangle.fill", isEnabled: false),
+            LockedAppRule(appName: "X", iconName: "bubble.left.and.exclamationmark.bubble.right.fill", isEnabled: false),
+            LockedAppRule(appName: "Reddit", iconName: "text.bubble.fill", isEnabled: false),
+            LockedAppRule(appName: "Snapchat", iconName: "bolt.fill", isEnabled: false),
+            LockedAppRule(appName: "Safari", iconName: "safari.fill", isEnabled: false)
+        ]
+    }
+
+    static func loadApps() -> [LockedAppRule] {
+        guard let raw = AppGroup.sharedDefaults.string(forKey: appsJSONKey),
+              let data = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([LockedAppRule].self, from: data),
+              !decoded.isEmpty else {
+            return defaultApps
+        }
+        return decoded
+    }
+
+    static func saveApps(_ apps: [LockedAppRule]) {
+        if let data = try? JSONEncoder().encode(apps),
+           let raw = String(data: data, encoding: .utf8) {
+            AppGroup.sharedDefaults.set(raw, forKey: appsJSONKey)
+        }
+    }
+
+    static func isWithinSchedule(now: Date = Date()) -> Bool {
+        let d = AppGroup.sharedDefaults
+        guard d.bool(forKey: scheduleEnabledKey) else { return true }
+        let startHour = d.object(forKey: scheduleStartHourKey) == nil ? 8 : d.integer(forKey: scheduleStartHourKey)
+        let endHour = d.object(forKey: scheduleEndHourKey) == nil ? 23 : d.integer(forKey: scheduleEndHourKey)
+        let hour = Calendar.current.component(.hour, from: now)
+        if startHour <= endHour {
+            return hour >= startHour && hour < endHour
+        } else {
+            return hour >= startHour || hour < endHour
+        }
+    }
+
+    /// Returns true if opening `appName` right now should trigger the Arabic unlock quiz.
+    static func needsQuiz(for appName: String) -> Bool {
+        let d = AppGroup.sharedDefaults
+        let enabled = d.object(forKey: enabledKey) == nil ? true : d.bool(forKey: enabledKey)
+        guard enabled, isWithinSchedule() else { return false }
+
+        let trimmed = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+
+        let apps = loadApps()
+        if let match = apps.first(where: { $0.appName.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            guard match.isEnabled else { return false }
+            return !match.isCurrentlyUnlocked
+        }
+        return true
+    }
+}

@@ -7,6 +7,8 @@ struct ProgressViewTab: View {
     @Environment(AppSettings.self) private var settings
     @Query private var words: [VocabWord]
 
+    @Binding var activeAppLockTarget: AppLockTarget?
+
     @State private var statusBanner: String?
     @State private var exportText: String?
     @State private var showingExportSheet = false
@@ -241,6 +243,48 @@ struct ProgressViewTab: View {
                     Text("Prize Vault • Custom App Icons")
                 } footer: {
                     Text("Keep up your streak or earn XP from flashcards & dialogues to unlock custom Home Screen icons and exclusive themes below.")
+                }
+
+                // MARK: - Screen Time App Lock & Quiz
+                Section {
+                    NavigationLink {
+                        AppLockSettingsView(activeAppLockTarget: $activeAppLockTarget)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "lock.shield.fill")
+                                .font(.title2)
+                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .background(settings.colorTheme.accentColor)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Screen Time App Lock")
+                                    .font(.headline)
+                                let activeCount = settings.lockedApps.filter(\.isEnabled).count
+                                Text(
+                                    settings.appLockEnabled
+                                        ? "\(activeCount) apps • \(settings.appLockQuestionsCount) words → \(settings.appLockUnlockMinutes)m unlock"
+                                        : "Off — tap to configure"
+                                )
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+
+                    Button {
+                        Haptics.tap()
+                        let sampleApp = settings.lockedApps.first(where: \.isEnabled)?.appName ?? "Instagram"
+                        activeAppLockTarget = AppLockTarget(appName: sampleApp)
+                    } label: {
+                        Label("Test Unlock Quiz Now", systemImage: "play.circle.fill")
+                    }
+                } header: {
+                    Text("App Lock & Focus")
+                } footer: {
+                    Text("Lock distracting apps behind a quick Egyptian Arabic quiz using 1-tap iOS Shortcuts Automations.")
                 }
 
                 // MARK: - Mastery Hero
@@ -664,5 +708,182 @@ private struct SummaryMetric: View {
         .padding(.vertical, 8)
         .background(.white.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+// MARK: - Screen Time App Lock Settings Screen
+
+struct AppLockSettingsView: View {
+    @Environment(AppSettings.self) private var settings
+    @Binding var activeAppLockTarget: AppLockTarget?
+
+    @State private var newAppName = ""
+    @State private var copiedNotice: String?
+
+    private let questionOptions = [1, 2, 3, 5]
+    private let durationOptions = [5, 10, 15, 30, 60]
+    private let passOptions = [0, 1, 2, 3]
+
+    var body: some View {
+        @Bindable var bindableSettings = settings
+
+        List {
+            Section {
+                Toggle("Enable App Lock Quiz", isOn: $bindableSettings.appLockEnabled)
+
+                HStack {
+                    Label("Unlocked via Quiz Today", systemImage: "checkmark.shield.fill")
+                        .font(.subheadline)
+                    Spacer()
+                    Text("\(settings.appLockUnlocksToday) (\(settings.appLockTotalUnlocks) total)")
+                        .font(.subheadline.monospacedDigit().weight(.bold))
+                        .foregroundStyle(settings.colorTheme.accentColor)
+                }
+
+                Button {
+                    Haptics.tap()
+                    let target = settings.lockedApps.first(where: \.isEnabled)?.appName ?? "Instagram"
+                    activeAppLockTarget = AppLockTarget(appName: target)
+                } label: {
+                    Label("Preview Unlock Quiz Now", systemImage: "play.fill")
+                        .fontWeight(.semibold)
+                }
+            } header: {
+                Text("Status")
+            }
+
+            Section {
+                Picker("Words to Unlock", selection: $bindableSettings.appLockQuestionsCount) {
+                    ForEach(questionOptions, id: \.self) { count in
+                        Text("\(count) \(count == 1 ? "word" : "words")").tag(count)
+                    }
+                }
+
+                Picker("Unlock Duration", selection: $bindableSettings.appLockUnlockMinutes) {
+                    ForEach(durationOptions, id: \.self) { mins in
+                        Text("\(mins) minutes").tag(mins)
+                    }
+                }
+
+                Picker("Quiz Style", selection: $bindableSettings.appLockQuizMode) {
+                    ForEach(AppLockQuizMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+
+                Picker("Daily Emergency Passes", selection: $bindableSettings.appLockDailyFreePasses) {
+                    ForEach(passOptions, id: \.self) { count in
+                        Text(count == 0 ? "None (Strict)" : "\(count) / day").tag(count)
+                    }
+                }
+
+                Toggle("Active Hours Schedule", isOn: $bindableSettings.appLockScheduleEnabled)
+
+                if settings.appLockScheduleEnabled {
+                    Picker("Start Hour", selection: $bindableSettings.appLockScheduleStartHour) {
+                        ForEach(0..<24, id: \.self) { h in
+                            Text(String(format: "%02d:00", h)).tag(h)
+                        }
+                    }
+                    Picker("End Hour", selection: $bindableSettings.appLockScheduleEndHour) {
+                        ForEach(0..<24, id: \.self) { h in
+                            Text(String(format: "%02d:00", h)).tag(h)
+                        }
+                    }
+                }
+            } header: {
+                Text("Quiz & Cooldown Customization")
+            }
+
+            Section {
+                ForEach($bindableSettings.lockedApps) { $rule in
+                    HStack(spacing: 12) {
+                        Image(systemName: rule.iconName)
+                            .foregroundStyle(rule.isEnabled ? settings.colorTheme.accentColor : .secondary)
+                            .frame(width: 24)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(rule.appName)
+                                .font(.subheadline.weight(.semibold))
+                            if rule.isEnabled {
+                                Text(rule.isCurrentlyUnlocked ? "Unlocked (\(rule.remainingMinutes)m left)" : "Locked — Quiz required")
+                                    .font(.caption2)
+                                    .foregroundStyle(rule.isCurrentlyUnlocked ? AppTheme.oliveSage : .secondary)
+                            }
+                        }
+
+                        Spacer()
+
+                        if rule.isEnabled {
+                            Button {
+                                let encoded = rule.appName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? rule.appName
+                                UIPasteboard.general.string = "kalam://app-lock?app=\(encoded)"
+                                Haptics.tap()
+                                copiedNotice = "Copied shortcut URL for \(rule.appName)!"
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Copy Automation URL")
+                        }
+
+                        Toggle("", isOn: $rule.isEnabled)
+                            .labelsHidden()
+                    }
+                }
+                .onDelete { offsets in
+                    settings.lockedApps.remove(atOffsets: offsets)
+                }
+
+                HStack {
+                    TextField("Add custom app (e.g. Discord)", text: $newAppName)
+                    Button("Add") {
+                        settings.addCustomLockedApp(name: newAppName)
+                        newAppName = ""
+                        Haptics.tap()
+                    }
+                    .disabled(newAppName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                if settings.lockedApps.contains(where: \.isCurrentlyUnlocked) {
+                    Button(role: .destructive) {
+                        Haptics.tap()
+                        settings.relockAllApps()
+                        copiedNotice = "All apps re-locked immediately."
+                    } label: {
+                        Label("Re-lock All Apps Now", systemImage: "lock.fill")
+                    }
+                }
+            } header: {
+                Text("Guarded Apps")
+            } footer: {
+                Text("Tap the copy icon next to any enabled app to copy its direct unlock URL, or use Kalam's built-in \"Check App Lock & Quiz\" action in iOS Shortcuts.")
+            }
+
+            if let copiedNotice {
+                Section {
+                    Text(copiedNotice)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(settings.colorTheme.accentColor)
+                }
+            }
+
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("1. Open Apple's **Shortcuts** app → tap **Automation** → **+**.")
+                    Text("2. Choose **App** → pick Instagram / TikTok / etc. → select **Is Opened** + **Run Immediately**.")
+                    Text("3. Add Action → search **Kalam** → pick **Check App Lock & Quiz** and type the app name (or use **Open URLs** with the copied `kalam://app-lock?app=...` link).")
+                    Text("4. Whenever you open that app after your cooldown expires, Kalam pops up the Arabic quiz. Pass it to unlock for \(settings.appLockUnlockMinutes) min and earn +25 XP!")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 4)
+            } header: {
+                Text("30-Second iOS Setup (Works with SideStore)")
+            }
+        }
+        .navigationTitle("App Lock & Quiz")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
