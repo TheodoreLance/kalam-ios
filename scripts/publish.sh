@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 # One-command build + publish for SideStore / AltStore 1-tap updates via GitHub Releases.
 #
