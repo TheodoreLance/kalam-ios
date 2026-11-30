@@ -27,6 +27,9 @@ struct WordEditorSheet: View {
     @State private var audioFileName: String?
 
     @State private var autoCompleteStatus: String?
+    @State private var spellCheckStatus: SpellCheckStatus?
+    @State private var spellCheckCandidates: [SpellCheckCandidate] = []
+    @State private var isCheckingOnline = false
     @State private var showAllDetails: Bool
     @State private var showingCheatSheet = false
 
@@ -78,6 +81,9 @@ struct WordEditorSheet: View {
                 VStack(spacing: 18) {
                     quickInputCard
                     autoCompleteButton
+                    if !spellCheckCandidates.isEmpty {
+                        spellCheckPickerCard
+                    }
                     livePreviewCard
                     voiceRecorderCard
                     detailsDisclosureSection
@@ -204,13 +210,138 @@ struct WordEditorSheet: View {
             .disabled(!canAutoComplete)
             .opacity(canAutoComplete ? 1 : 0.45)
 
+            if isCheckingOnline {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Checking live online Egyptian Arabic dictionary...")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            }
+
             if let autoCompleteStatus {
-                Text(autoCompleteStatus)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                HStack(spacing: 6) {
+                    Image(systemName: statusIconName)
+                        .foregroundStyle(statusColor)
+                    Text(autoCompleteStatus)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(statusColor)
+                        .multilineTextAlignment(.leading)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(statusColor.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
+    }
+
+    private var statusIconName: String {
+        switch spellCheckStatus {
+        case .exactVerified, .spellCorrected:
+            return "checkmark.seal.fill"
+        case .unsureChooseOption:
+            return "questionmark.circle.fill"
+        case .customUnverified:
+            return "exclamationmark.triangle.fill"
+        case .none:
+            return "sparkles"
+        }
+    }
+
+    private var statusColor: Color {
+        switch spellCheckStatus {
+        case .exactVerified, .spellCorrected:
+            return AppTheme.oliveSage
+        case .unsureChooseOption:
+            return .orange
+        case .customUnverified:
+            return .orange
+        case .none:
+            return .secondary
+        }
+    }
+
+    // MARK: - "Did You Mean?" Egyptian Arabic Dictionary Picker
+    private var spellCheckPickerCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Did you mean one of these?", systemImage: "text.magnifyingglass")
+                    .font(.subheadline.weight(.bold))
+                Spacer()
+                Button("Keep Mine") {
+                    Haptics.tap()
+                    withAnimation(.snappy) {
+                        spellCheckCandidates = []
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            }
+
+            ForEach(spellCheckCandidates) { candidate in
+                let item = candidate.result
+                HStack(spacing: 10) {
+                    Button {
+                        applyDictionaryResult(item, correctedFrom: franco)
+                    } label: {
+                        HStack(alignment: .center, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(item.franco)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(.primary)
+                                    Text(item.arabicScript)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(settings.colorTheme.accentColor)
+                                        .environment(\.layoutDirection, .rightToLeft)
+                                }
+                                Text("\(item.meaning) • \(item.pronunciation)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                Text(candidate.matchReason)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(AppTheme.oliveSage)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "arrow.up.left.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(settings.colorTheme.accentColor)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        Haptics.tap()
+                        audioManager.speakArabic(
+                            arabicScript: item.arabicScript,
+                            franco: item.franco,
+                            key: "candidate-\(candidate.id)"
+                        )
+                    } label: {
+                        Image(systemName: "speaker.wave.2.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(settings.colorTheme.secondaryAccent)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Hear \(item.franco)")
+                }
+                .padding(12)
+                .background(Color(.tertiarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.35), lineWidth: 1.2)
+        )
     }
 
     // MARK: - Live Big-Text Flashcard Preview
@@ -465,33 +596,98 @@ struct WordEditorSheet: View {
     }
 
     private func runAutoComplete() {
-        Haptics.success()
-        let suggestion = WordAutoCompleter.complete(soundInput: franco, meaningInput: meaning)
+        let originalInput = franco.trimmingCharacters(in: .whitespacesAndNewlines)
+        let outcome = WordAutoCompleter.checkAndSuggest(soundInput: franco, meaningInput: meaning)
+
         withAnimation(.snappy) {
-            if !suggestion.franco.isEmpty { franco = suggestion.franco }
-            if !suggestion.pronunciation.isEmpty { pronunciation = suggestion.pronunciation }
-            if !suggestion.arabicScript.isEmpty { arabicScript = suggestion.arabicScript }
-            if meaning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !suggestion.meaning.isEmpty {
-                meaning = suggestion.meaning
+            spellCheckStatus = outcome.status
+
+            switch outcome.status {
+            case .exactVerified:
+                Haptics.success()
+                applyFields(from: outcome.primary, preserveUserMeaning: true)
+                spellCheckCandidates = []
+                autoCompleteStatus = "Dictionary Verified! Authentic Egyptian Arabic spelling & pronunciation loaded."
+
+            case .spellCorrected(let from, let to):
+                Haptics.success()
+                applyFields(from: outcome.primary, preserveUserMeaning: true)
+                spellCheckCandidates = outcome.candidates.filter { $0.result.franco.lowercased() != outcome.primary.franco.lowercased() }
+                autoCompleteStatus = "Spell-checked & verified: \"\(from)\" → \"\(to)\" (\(outcome.primary.arabicScript))."
+
+            case .unsureChooseOption:
+                Haptics.tap()
+                spellCheckCandidates = outcome.candidates
+                autoCompleteStatus = "Not an exact match for \"\(originalInput.isEmpty ? meaning : originalInput)\" — pick the right Egyptian Arabic word below or keep yours."
+                triggerOnlineLookup(sound: franco, meaning: meaning)
+
+            case .customUnverified:
+                Haptics.tap()
+                applyFields(from: outcome.primary, preserveUserMeaning: true)
+                spellCheckCandidates = outcome.candidates
+                autoCompleteStatus = "Not in offline dictionary — checking online Egyptian Arabic dictionary now..."
+                triggerOnlineLookup(sound: franco, meaning: meaning)
             }
-            if WordCategory(rawValue: suggestion.category) != nil {
-                useCustomCategory = false
-                selectedCategory = suggestion.category
+        }
+    }
+
+    private func triggerOnlineLookup(sound: String, meaning: String) {
+        isCheckingOnline = true
+        Task {
+            let onlineHits = await WordAutoCompleter.lookupOnline(soundInput: sound, meaningInput: meaning)
+            await MainActor.run {
+                isCheckingOnline = false
+                guard !onlineHits.isEmpty else {
+                    if spellCheckStatus == .customUnverified && spellCheckCandidates.isEmpty {
+                        autoCompleteStatus = "Not found in offline or online Egyptian dictionaries — double-check spelling before saving."
+                    }
+                    return
+                }
+                withAnimation(.snappy) {
+                    var merged = spellCheckCandidates
+                    let existingIDs = Set(merged.map(\.id))
+                    for hit in onlineHits where !existingIDs.contains(hit.id) {
+                        merged.append(hit)
+                    }
+                    spellCheckCandidates = Array(merged.prefix(6))
+                    spellCheckStatus = .unsureChooseOption
+                    autoCompleteStatus = "Found online Egyptian Arabic matches! Tap the right one below to auto-fill."
+                }
             }
-            if gender == .neutral && suggestion.gender != .neutral {
-                gender = suggestion.gender
-            }
-            if !suggestion.counterpartFranco.isEmpty {
-                counterpartFranco = suggestion.counterpartFranco
-                counterpartPronunciation = suggestion.counterpartPronunciation
-                counterpartArabicScript = suggestion.counterpartArabicScript
-            }
-            if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !suggestion.notes.isEmpty {
-                notes = suggestion.notes
-            }
-            autoCompleteStatus = suggestion.isLexiconMatch
-                ? "Matched Egyptian Arabic dictionary! Tap Save or expand details to tweak."
-                : "Generated pronunciation, Arabic script & category! Expand details anytime to fine-tune."
+        }
+    }
+
+    private func applyDictionaryResult(_ suggestion: AutoCompleteResult, correctedFrom: String) {
+        Haptics.success()
+        withAnimation(.snappy) {
+            applyFields(from: suggestion, preserveUserMeaning: false)
+            spellCheckStatus = .exactVerified
+            spellCheckCandidates = []
+            autoCompleteStatus = "Selected verified Egyptian Arabic: \(suggestion.franco) (\(suggestion.arabicScript))."
+        }
+    }
+
+    private func applyFields(from suggestion: AutoCompleteResult, preserveUserMeaning: Bool) {
+        if !suggestion.franco.isEmpty { franco = suggestion.franco }
+        if !suggestion.pronunciation.isEmpty { pronunciation = suggestion.pronunciation }
+        if !suggestion.arabicScript.isEmpty { arabicScript = suggestion.arabicScript }
+        if (!preserveUserMeaning || meaning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) && !suggestion.meaning.isEmpty {
+            meaning = suggestion.meaning
+        }
+        if WordCategory(rawValue: suggestion.category) != nil {
+            useCustomCategory = false
+            selectedCategory = suggestion.category
+        }
+        if suggestion.gender != .neutral {
+            gender = suggestion.gender
+        }
+        if !suggestion.counterpartFranco.isEmpty {
+            counterpartFranco = suggestion.counterpartFranco
+            counterpartPronunciation = suggestion.counterpartPronunciation
+            counterpartArabicScript = suggestion.counterpartArabicScript
+        }
+        if !suggestion.notes.isEmpty {
+            notes = suggestion.notes
         }
     }
 

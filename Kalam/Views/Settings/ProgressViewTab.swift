@@ -13,6 +13,7 @@ struct ProgressViewTab: View {
     @State private var exportText: String?
     @State private var showingExportSheet = false
     @State private var showingCheatSheet = false
+    @State private var showingSpellCheckSheet = false
     @State private var queuedNotificationCount = 0
 
     private let frequencyOptions = [1, 2, 3, 4, 6, 8, 12]
@@ -514,6 +515,13 @@ struct ProgressViewTab: View {
                 Section {
                     Button {
                         Haptics.tap()
+                        showingSpellCheckSheet = true
+                    } label: {
+                        Label("Spell-Check All My Words (Egyptian Dictionary)", systemImage: "checkmark.shield.fill")
+                    }
+
+                    Button {
+                        Haptics.tap()
                         showingCheatSheet = true
                     } label: {
                         Label("Open Franco-Arabic (2·3·7) Cheat Sheet", systemImage: "character.book.closed.fill")
@@ -601,6 +609,9 @@ struct ProgressViewTab: View {
             }
             .sheet(isPresented: $showingCheatSheet) {
                 FrancoCheatSheetView()
+            }
+            .sheet(isPresented: $showingSpellCheckSheet) {
+                VaultSpellCheckSheet()
             }
             .sheet(isPresented: $showingExportSheet) {
                 NavigationStack {
@@ -891,5 +902,288 @@ struct AppLockSettingsView: View {
         }
         .navigationTitle("App Lock & Quiz")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Egyptian Arabic Vault Spell-Check Auditor
+
+struct VaultSpellCheckSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Environment(AppSettings.self) private var settings
+    @Query(sort: \VocabWord.createdAt, order: .reverse) private var words: [VocabWord]
+
+    @State private var auditItems: [VaultAuditItem] = []
+    @State private var onlineSuggestionsByWord: [UUID: [SpellCheckCandidate]] = [:]
+    @State private var checkingOnlineWordID: UUID? = nil
+    @State private var banner: String?
+
+    private var fixableItems: [VaultAuditItem] {
+        auditItems.filter { $0.status == .needsSpellingFix }
+    }
+
+    private var unsureItems: [VaultAuditItem] {
+        auditItems.filter { $0.status == .unsureOptions }
+    }
+
+    private var customItems: [VaultAuditItem] {
+        auditItems.filter { $0.status == .customUnverified }
+    }
+
+    private var verifiedCount: Int {
+        auditItems.filter { $0.status == .verified }.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 12) {
+                        auditStat(title: "Verified", value: "\(verifiedCount)", color: AppTheme.oliveSage)
+                        auditStat(title: "Fixes", value: "\(fixableItems.count)", color: .orange)
+                        auditStat(title: "Unsure", value: "\(unsureItems.count)", color: settings.colorTheme.accentColor)
+                        auditStat(title: "Custom", value: "\(customItems.count)", color: .secondary)
+                    }
+                    .padding(.vertical, 4)
+
+                    if !fixableItems.isEmpty {
+                        Button {
+                            fixAllSuggested()
+                        } label: {
+                            Label("Fix All \(fixableItems.count) Spelling Issue(s)", systemImage: "wand.and.stars")
+                                .fontWeight(.bold)
+                        }
+                    }
+                } header: {
+                    Text("Egyptian Arabic Dictionary Check")
+                } footer: {
+                    Text("Checks all \(words.count) words in your Vault against Kalam's verified Egyptian Arabic lexicon so you're always studying accurate spellings.")
+                }
+
+                if let banner {
+                    Section {
+                        Text(banner)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.oliveSage)
+                    }
+                }
+
+                if !fixableItems.isEmpty {
+                    Section("Suggested Spelling Fixes") {
+                        ForEach(fixableItems) { item in
+                            if let fix = item.suggestedFix {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text("\(item.word.franco) → \(fix.franco)")
+                                                .font(.subheadline.weight(.bold))
+                                            Text("\(fix.arabicScript) • \(fix.pronunciation)")
+                                                .font(.caption)
+                                                .foregroundStyle(settings.colorTheme.accentColor)
+                                            Text(item.word.meaning)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Button("Fix") {
+                                            applyFix(fix, to: item.word)
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .controlSize(.small)
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                            }
+                        }
+                    }
+                }
+
+                if !unsureItems.isEmpty {
+                    Section("Unsure — Pick the Right Word") {
+                        ForEach(unsureItems) { item in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Saved as: \(item.word.franco) (\(item.word.meaning))")
+                                    .font(.subheadline.weight(.bold))
+
+                                ForEach(item.candidates.prefix(3)) { cand in
+                                    Button {
+                                        applyFix(cand.result, to: item.word)
+                                    } label: {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text("\(cand.result.franco) • \(cand.result.arabicScript)")
+                                                    .font(.caption.weight(.bold))
+                                                    .foregroundStyle(.primary)
+                                                Text("\(cand.result.meaning) (\(cand.result.pronunciation))")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            Spacer()
+                                            Text("Use")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(settings.colorTheme.accentColor)
+                                        }
+                                        .padding(8)
+                                        .background(Color(.tertiarySystemGroupedBackground))
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                }
+
+                if !customItems.isEmpty {
+                    Section {
+                        ForEach(customItems) { item in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.word.franco)
+                                            .font(.subheadline.weight(.semibold))
+                                        Text("\(item.word.meaning) • \(item.word.arabicScript)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if checkingOnlineWordID == item.word.id {
+                                        ProgressView().controlSize(.small)
+                                    } else {
+                                        Button("Check Online") {
+                                            checkCustomWordOnline(item.word)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                    }
+                                }
+
+                                if let onlineHits = onlineSuggestionsByWord[item.word.id], !onlineHits.isEmpty {
+                                    ForEach(onlineHits.prefix(3)) { cand in
+                                        Button {
+                                            applyFix(cand.result, to: item.word)
+                                        } label: {
+                                            HStack {
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text("\(cand.result.franco) • \(cand.result.arabicScript)")
+                                                        .font(.caption.weight(.bold))
+                                                        .foregroundStyle(.primary)
+                                                    Text("\(cand.matchReason) • \(cand.result.pronunciation)")
+                                                        .font(.caption2)
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                                Spacer()
+                                                Text("Use")
+                                                    .font(.caption.weight(.bold))
+                                                    .foregroundStyle(settings.colorTheme.accentColor)
+                                            }
+                                            .padding(8)
+                                            .background(Color(.tertiarySystemGroupedBackground))
+                                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    } header: {
+                        Text("Custom Words (Not in Offline Dictionary)")
+                    } footer: {
+                        Text("Tap \"Check Online\" next to any custom word to verify it against live Egyptian Arabic (arz) & Wiktionary dictionaries.")
+                    }
+                }
+
+                if fixableItems.isEmpty && unsureItems.isEmpty {
+                    Section {
+                        Label("Every matched word in your Vault has verified Egyptian Arabic spelling!", systemImage: "checkmark.seal.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.oliveSage)
+                    }
+                }
+            }
+            .navigationTitle("Spell-Check Vault")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .onAppear {
+                runAudit()
+            }
+        }
+    }
+
+    private func auditStat(title: String, value: String, color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(color)
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func runAudit() {
+        auditItems = words.map { WordAutoCompleter.auditWord($0) }
+    }
+
+    private func checkCustomWordOnline(_ word: VocabWord) {
+        checkingOnlineWordID = word.id
+        let sound = word.franco
+        let meaning = word.meaning
+        let wordID = word.id
+        Task {
+            let hits = await WordAutoCompleter.lookupOnline(soundInput: sound, meaningInput: meaning)
+            await MainActor.run {
+                checkingOnlineWordID = nil
+                onlineSuggestionsByWord[wordID] = hits
+                if hits.isEmpty {
+                    banner = "No online Egyptian Arabic match found for \"\(sound)\"."
+                }
+            }
+        }
+    }
+
+    private func applyFix(_ fix: AutoCompleteResult, to word: VocabWord) {
+        Haptics.success()
+        word.franco = fix.franco
+        word.pronunciation = fix.pronunciation
+        word.arabicScript = fix.arabicScript
+        if !fix.counterpartFranco.isEmpty && !word.hasCounterpart {
+            word.counterpartFranco = fix.counterpartFranco
+            word.counterpartPronunciation = fix.counterpartPronunciation
+            word.counterpartArabicScript = fix.counterpartArabicScript
+        }
+        try? modelContext.save()
+        WidgetCenter.shared.reloadAllTimelines()
+        banner = "Updated to verified Egyptian spelling: \(fix.franco) (\(fix.arabicScript))."
+        runAudit()
+    }
+
+    private func fixAllSuggested() {
+        var count = 0
+        for item in fixableItems {
+            if let fix = item.suggestedFix {
+                item.word.franco = fix.franco
+                item.word.pronunciation = fix.pronunciation
+                item.word.arabicScript = fix.arabicScript
+                if !fix.counterpartFranco.isEmpty && !item.word.hasCounterpart {
+                    item.word.counterpartFranco = fix.counterpartFranco
+                    item.word.counterpartPronunciation = fix.counterpartPronunciation
+                    item.word.counterpartArabicScript = fix.counterpartArabicScript
+                }
+                count += 1
+            }
+        }
+        try? modelContext.save()
+        WidgetCenter.shared.reloadAllTimelines()
+        Haptics.success()
+        banner = "Fixed \(count) word(s) to verified Egyptian Arabic spelling!"
+        runAudit()
     }
 }

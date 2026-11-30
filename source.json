@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "1.5.0",
+          "buildVersion": "13",
+          "date": "2026-11-30T16:04:35Z",
+          "localizedDescription": "Fixed misspelled starter words against Egyptian Arabic dictionary (Ahbal, Gazma, Ennaharda, Sokkar, 2erfa, 2otta, 3amel eh, Sa7beti, etc.), added hybrid Offline + Live Online Egyptian Arabic (arz & Wiktionary) spell-checker with interactive 'Did You Mean?' options in Auto-Complete, plus a full Spell-Check My Vault auditor!",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v1.5.0/Kalam.ipa",
+          "size": 2004508,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.4.1",
           "buildVersion": "12",
           "date": "2026-11-30T14:19:13Z",

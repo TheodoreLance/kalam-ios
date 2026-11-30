@@ -25,6 +25,134 @@ enum SeedData {
         backfillStarterGendersIfNeeded(in: context)
         upgradeStarterPronunciationsIfNeeded(in: context)
         backfillStarterCounterpartsIfNeeded(in: context)
+        upgradeStarterSpellingsIfNeeded(in: context)
+    }
+
+    /// Fixes known starter misspellings on existing installs (preserving mastery, streak, and audio clips).
+    @MainActor
+    static func upgradeStarterSpellingsIfNeeded(in context: ModelContext) {
+        let key = "kalam.database.upgradedSpellings.v3"
+        guard !AppGroup.sharedDefaults.bool(forKey: key) else { return }
+
+        struct SpellingFix {
+            let newFranco: String
+            let newPronunciation: String
+            let newArabic: String
+            let newMeaning: String?
+            let newNotes: String?
+        }
+
+        let fixes: [String: SpellingFix] = [
+            "habel": SpellingFix(
+                newFranco: "Ahbal",
+                newPronunciation: "AH-bal",
+                newArabic: "أهبل",
+                newMeaning: "Silly / goofy (m)",
+                newNotes: "Feminine: Habla (HAB-lah / هبلة)"
+            ),
+            "gezma": SpellingFix(
+                newFranco: "Gazma",
+                newPronunciation: "GAZ-mah",
+                newArabic: "جزمة",
+                newMeaning: nil,
+                newNotes: "Hard G like 'gas' — standard Egyptian spelling is Gazma"
+            ),
+            "enaharda": SpellingFix(
+                newFranco: "Ennaharda",
+                newPronunciation: "en-nah-HAR-dah",
+                newArabic: "النهاردة",
+                newMeaning: nil,
+                newNotes: "Double 'n' because the 'l' in El blends into 'n'"
+            ),
+            "sokar": SpellingFix(
+                newFranco: "Sokkar",
+                newPronunciation: "SOK-kar",
+                newArabic: "سكر",
+                newMeaning: nil,
+                newNotes: "'SOK' rhymes with 'sock' (stressed double k)"
+            ),
+            "erfa": SpellingFix(
+                newFranco: "2erfa",
+                newPronunciation: "ER-fah",
+                newArabic: "قرفة",
+                newMeaning: nil,
+                newNotes: "'ER' sounds like 'air'; 2 = glottal stop for ق"
+            ),
+            "otta": SpellingFix(
+                newFranco: "2otta",
+                newPronunciation: "OT-tah",
+                newArabic: "قطة",
+                newMeaning: nil,
+                newNotes: "'OT' rhymes with 'hot'; 2 = glottal stop for ق"
+            ),
+            "tewsaly bel salama": SpellingFix(
+                newFranco: "Tewsali bel salama",
+                newPronunciation: "tow-SAH-lee bes-sah-LAH-mah",
+                newArabic: "توصلي بالسلامة",
+                newMeaning: nil,
+                newNotes: nil
+            ),
+            "3amil eh": SpellingFix(
+                newFranco: "3amel eh",
+                newPronunciation: "AA-mel ay",
+                newArabic: "عامل إيه",
+                newMeaning: nil,
+                newNotes: nil
+            ),
+            "sa7bety": SpellingFix(
+                newFranco: "Sa7beti",
+                newPronunciation: "SAH-beh-tee",
+                newArabic: "صاحبتي",
+                newMeaning: nil,
+                newNotes: nil
+            ),
+            "el bint dee magnoona": SpellingFix(
+                newFranco: "El bent dee magnoona",
+                newPronunciation: "el-BENT dee mag-NOO-nah",
+                newArabic: "البنت دي مجنونة",
+                newMeaning: nil,
+                newNotes: nil
+            ),
+            "sanya": SpellingFix(
+                newFranco: "Sanya",
+                newPronunciation: "SAHN-yah",
+                newArabic: "ثانية",
+                newMeaning: "One second / wait a sec",
+                newNotes: "For 'brilliant / smart', Egyptians use Shater (SHAH-ter, m) / Shatra (SHAHT-rah, f)"
+            ),
+            "malik": SpellingFix(
+                newFranco: "Malik",
+                newPronunciation: "MAH-lik",
+                newArabic: "مَالِك",
+                newMeaning: nil,
+                newNotes: nil
+            ),
+            "malak": SpellingFix(
+                newFranco: "Malak",
+                newPronunciation: "MAH-lak",
+                newArabic: "مَالَك",
+                newMeaning: nil,
+                newNotes: nil
+            )
+        ]
+
+        let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
+        var changed = false
+        for word in words {
+            let norm = word.franco.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            if let fix = fixes[norm] {
+                word.franco = fix.newFranco
+                word.pronunciation = fix.newPronunciation
+                word.arabicScript = fix.newArabic
+                if let newMeaning = fix.newMeaning { word.meaning = newMeaning }
+                if let newNotes = fix.newNotes { word.notes = newNotes }
+                changed = true
+            }
+        }
+        if changed {
+            try? context.save()
+        }
+        AppGroup.sharedDefaults.set(true, forKey: key)
     }
 
     /// Ensures existing v1.0 databases automatically get Masculine/Feminine
@@ -186,9 +314,11 @@ enum SeedData {
     ]
 
     static let starterGenderMap: [String: WordGender] = [
+        "tewsali bel salama": .feminine,
         "tewsaly bel salama": .feminine,
         "allah yesalemek": .feminine,
         "3amla eh": .feminine,
+        "3amel eh": .masculine,
         "3amil eh": .masculine,
         "kefik": .feminine,
         "ana asif": .masculine,
@@ -201,13 +331,16 @@ enum SeedData {
         "lateefa": .feminine,
         "ba7ebik": .feminine,
         "amira": .feminine,
+        "sa7beti": .feminine,
         "sa7bety": .feminine,
+        "el bent dee magnoona": .feminine,
         "el bint dee magnoona": .feminine,
         "magnoon": .masculine,
         "ta3ala (m) / ta3ali (f)": .both,
         "ana raye7": .masculine,
         "ragel": .masculine,
         "akh": .masculine,
+        "ahbal": .masculine,
         "habel": .masculine
     ]
 
@@ -219,23 +352,27 @@ enum SeedData {
 
     /// Paired opposite-gender forms (Girl ↔ Guy) shown together on the same flashcard.
     static let starterCounterpartMap: [String: Counterpart] = [
+        "tewsali bel salama": Counterpart(franco: "Tewsal bel salama", pronunciation: "tow-SAHL bes-sah-LAH-mah", arabicScript: "توصل بالسلامة"),
         "tewsaly bel salama": Counterpart(franco: "Tewsal bel salama", pronunciation: "tow-SAHL bes-sah-LAH-mah", arabicScript: "توصل بالسلامة"),
         "allah yesalemek": Counterpart(franco: "Allah yesalemak", pronunciation: "al-LAH yeh-sal-LEM-ak", arabicScript: "الله يسلمك"),
-        "3amla eh": Counterpart(franco: "3amil eh", pronunciation: "AA-mil ay", arabicScript: "عامل إيه"),
+        "3amla eh": Counterpart(franco: "3amel eh", pronunciation: "AA-mel ay", arabicScript: "عامل إيه"),
+        "3amel eh": Counterpart(franco: "3amla eh", pronunciation: "AM-lah ay", arabicScript: "عاملة إيه"),
         "3amil eh": Counterpart(franco: "3amla eh", pronunciation: "AM-lah ay", arabicScript: "عاملة إيه"),
         "kefik": Counterpart(franco: "Kefak", pronunciation: "KAY-fak", arabicScript: "كيفك"),
         "ana asif": Counterpart(franco: "Ana asfa", pronunciation: "AH-nah AS-fah", arabicScript: "أنا آسفة"),
         "ana ta3ban": Counterpart(franco: "Ana ta3bana", pronunciation: "AH-nah tah-BAH-nah", arabicScript: "أنا تعبانة"),
-        "malik": Counterpart(franco: "Malak", pronunciation: "MAH-lak", arabicScript: "مالك"),
-        "malak": Counterpart(franco: "Malik", pronunciation: "MAH-lik", arabicScript: "مالك"),
+        "malik": Counterpart(franco: "Malak", pronunciation: "MAH-lak", arabicScript: "مَالَك"),
+        "malak": Counterpart(franco: "Malik", pronunciation: "MAH-lik", arabicScript: "مَالِك"),
         "enty gamila": Counterpart(franco: "Enta gamil", pronunciation: "EN-tah gah-MEEL", arabicScript: "إنت جميل"),
         "gamil": Counterpart(franco: "Gamila", pronunciation: "gah-MEE-lah", arabicScript: "جميلة"),
         "gamila": Counterpart(franco: "Gamil", pronunciation: "gah-MEEL", arabicScript: "جميل"),
         "lateefa": Counterpart(franco: "Lateef", pronunciation: "lah-TEEF", arabicScript: "لطيف"),
         "ba7ebik": Counterpart(franco: "Ba7ebak", pronunciation: "bah-HEB-bak", arabicScript: "بحبك"),
+        "sa7beti": Counterpart(franco: "Sa7bi", pronunciation: "SAH-bee", arabicScript: "صاحبي"),
         "sa7bety": Counterpart(franco: "Sa7bi", pronunciation: "SAH-bee", arabicScript: "صاحبي"),
         "magnoon": Counterpart(franco: "Magnoona", pronunciation: "mag-NOO-nah", arabicScript: "مجنونة"),
         "ana raye7": Counterpart(franco: "Ana ray7a", pronunciation: "AH-nah RAY-hah", arabicScript: "أنا رايحة"),
+        "ahbal": Counterpart(franco: "Habla", pronunciation: "HAB-lah", arabicScript: "هبلة"),
         "habel": Counterpart(franco: "Habla", pronunciation: "HAB-lah", arabicScript: "هبلة")
     ]
 
@@ -333,7 +470,7 @@ enum SeedData {
             category: .greetings
         ),
         Entry(
-            franco: "Tewsaly bel salama",
+            franco: "Tewsali bel salama",
             pronunciation: "tow-SAH-lee bes-sah-LAH-mah",
             arabicScript: "توصلي بالسلامة",
             meaning: "Arrive safely (to a female)",
@@ -357,8 +494,8 @@ enum SeedData {
             category: .greetings
         ),
         Entry(
-            franco: "3amil eh",
-            pronunciation: "AA-mil ay",
+            franco: "3amel eh",
+            pronunciation: "AA-mel ay",
             arabicScript: "عامل إيه",
             meaning: "How are you? (guy)",
             notes: "Egyptian Arabic (masculine) — 'eh' sounds like 'ay' in 'say'",
@@ -463,7 +600,7 @@ enum SeedData {
         Entry(
             franco: "Malik",
             pronunciation: "MAH-lik",
-            arabicScript: "مالك",
+            arabicScript: "مَالِك",
             meaning: "What's wrong? (woman)",
             notes: "Feminine form — ends with '-lik' (rhymes with 'lick')",
             category: .greetings
@@ -471,7 +608,7 @@ enum SeedData {
         Entry(
             franco: "Malak",
             pronunciation: "MAH-lak",
-            arabicScript: "مالك",
+            arabicScript: "مَالَك",
             meaning: "What's wrong? (man)",
             notes: "Masculine form — ends with '-lak' (rhymes with 'back')",
             category: .greetings
@@ -514,8 +651,8 @@ enum SeedData {
             franco: "Sanya",
             pronunciation: "SAHN-yah",
             arabicScript: "ثانية",
-            meaning: "One second / brilliant (note)",
-            notes: "In Egyptian Arabic, \"sanya\" means \"one second\" — for brilliant/smart, use Shater (SHA-ter, m) / Shatra (SHAHT-rah, f)",
+            meaning: "One second / wait a sec",
+            notes: "For 'brilliant / smart', Egyptians use Shater (SHAH-ter, m) / Shatra (SHAHT-rah, f)",
             category: .romance
         ),
         Entry(
@@ -551,16 +688,16 @@ enum SeedData {
             category: .romance
         ),
         Entry(
-            franco: "Sa7bety",
-            pronunciation: "sah-BEH-tee",
+            franco: "Sa7beti",
+            pronunciation: "SAH-beh-tee",
             arabicScript: "صاحبتي",
             meaning: "Girlfriend",
-            notes: "Breathy 'h' in 'sah'",
+            notes: "Breathy 'h' in 'SAH'",
             category: .romance
         ),
         Entry(
-            franco: "El bint dee magnoona",
-            pronunciation: "el-BINT dee mag-NOO-nah",
+            franco: "El bent dee magnoona",
+            pronunciation: "el-BENT dee mag-NOO-nah",
             arabicScript: "البنت دي مجنونة",
             meaning: "This girl is crazy",
             notes: "Hard G in 'mag-NOO-nah'",
@@ -861,11 +998,11 @@ enum SeedData {
             category: .food
         ),
         Entry(
-            franco: "Sokar",
+            franco: "Sokkar",
             pronunciation: "SOK-kar",
             arabicScript: "سكر",
             meaning: "Sugar",
-            notes: "'SOK' rhymes with 'sock'",
+            notes: "'SOK' rhymes with 'sock' (stressed double k)",
             category: .food
         ),
         Entry(
@@ -893,11 +1030,11 @@ enum SeedData {
             category: .food
         ),
         Entry(
-            franco: "Erfa",
+            franco: "2erfa",
             pronunciation: "ER-fah",
             arabicScript: "قرفة",
             meaning: "Cinnamon",
-            notes: "'ER' sounds like 'air'",
+            notes: "'ER' sounds like 'air'; 2 = glottal stop for ق",
             category: .food
         ),
         Entry(
@@ -951,11 +1088,11 @@ enum SeedData {
             category: .clothing
         ),
         Entry(
-            franco: "Gezma",
+            franco: "Gazma",
             pronunciation: "GAZ-mah",
             arabicScript: "جزمة",
             meaning: "Shoes",
-            notes: "Hard G like 'gas'",
+            notes: "Hard G like 'gas' — standard Egyptian spelling is Gazma",
             category: .clothing
         ),
         Entry(
@@ -1025,11 +1162,11 @@ enum SeedData {
             category: .peoplePlaces
         ),
         Entry(
-            franco: "Otta",
+            franco: "2otta",
             pronunciation: "OT-tah",
             arabicScript: "قطة",
             meaning: "Cat",
-            notes: "'OT' rhymes with 'hot'",
+            notes: "'OT' rhymes with 'hot'; 2 = glottal stop for ق",
             category: .peoplePlaces
         ),
         Entry(
@@ -1065,11 +1202,11 @@ enum SeedData {
             category: .peoplePlaces
         ),
         Entry(
-            franco: "Habel",
-            pronunciation: "HAH-bel",
-            arabicScript: "هابل",
-            meaning: "Silly",
-            notes: "In Egyptian Arabic, 'silly/goofy' is also Ahbal (AH-bal, m) / Habla (HAB-lah, f)",
+            franco: "Ahbal",
+            pronunciation: "AH-bal",
+            arabicScript: "أهبل",
+            meaning: "Silly / goofy (m)",
+            notes: "Feminine: Habla (HAB-lah / هبلة)",
             category: .peoplePlaces
         ),
 
@@ -1139,11 +1276,11 @@ enum SeedData {
             category: .grammar
         ),
         Entry(
-            franco: "Enaharda",
+            franco: "Ennaharda",
             pronunciation: "en-nah-HAR-dah",
             arabicScript: "النهاردة",
             meaning: "Today",
-            notes: "",
+            notes: "Double 'n' because the 'l' in El blends into 'n'",
             category: .grammar
         ),
         Entry(

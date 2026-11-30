@@ -104,7 +104,7 @@ enum DialogueSeedData {
                 lines: [
                     DialogueLine(
                         speaker: "You",
-                        franco: "Tewsaly bel salama 😚",
+                        franco: "Tewsali bel salama 😚",
                         pronunciation: "tow-SAH-lee bes-sah-LAH-mah",
                         arabicScript: "توصلي بالسلامة",
                         meaning: "Arrive safely (to her)"
@@ -139,8 +139,8 @@ enum DialogueSeedData {
                     ),
                     DialogueLine(
                         speaker: "Her",
-                        franco: "El7amdulillah, enta 3amil eh?",
-                        pronunciation: "el-HAM-doo-lil-LAH, EN-tah AA-mil ay?",
+                        franco: "El7amdulillah, enta 3amel eh?",
+                        pronunciation: "el-HAM-doo-lil-LAH, EN-tah AA-mel ay?",
                         arabicScript: "الحمد لله، إنت عامل إيه؟",
                         meaning: "Thank God, how are you? (to a guy)"
                     ),
@@ -265,8 +265,8 @@ enum DialogueSeedData {
                 lines: [
                     DialogueLine(
                         speaker: "You",
-                        franco: "El bint dee magnoona!",
-                        pronunciation: "el-BINT dee mag-NOO-nah",
+                        franco: "El bent dee magnoona!",
+                        pronunciation: "el-BENT dee mag-NOO-nah",
                         arabicScript: "البنت دي مجنونة",
                         meaning: "This girl is crazy!"
                     ),
