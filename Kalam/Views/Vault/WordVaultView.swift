@@ -111,22 +111,15 @@ struct WordVaultView: View {
             .searchable(text: $searchText, prompt: "Search Franco, Arabic, or meaning")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 6) {
-                        HStack(spacing: 3) {
-                            Image(systemName: "flame.fill")
-                                .font(.caption2)
-                                .foregroundStyle(settings.currentStreak > 0 ? .orange : .secondary)
-                            Text("\(settings.currentStreak)")
-                                .font(.caption.monospacedDigit().weight(.bold))
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(settings.currentStreak > 0 ? Color.orange.opacity(0.16) : Color(.quaternarySystemFill)))
-
-                        Text("\(learningCount) left")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Image(systemName: "flame.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(settings.currentStreak > 0 ? .orange : .secondary)
+                        Text("\(settings.currentStreak)")
+                            .font(.subheadline.monospacedDigit().weight(.bold))
+                            .foregroundStyle(.primary)
                     }
+                    .fixedSize()
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {

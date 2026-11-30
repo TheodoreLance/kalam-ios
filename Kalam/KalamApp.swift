@@ -7,6 +7,12 @@ struct AppLockTarget: Identifiable, Hashable {
     let appName: String
 }
 
+struct QuizSprintLaunch: Identifiable, Hashable {
+    let id = UUID()
+    let seedWordID: UUID?
+    let mode: QuizSprintMode
+}
+
 @main
 struct KalamApp: App {
     @Environment(\.scenePhase) private var scenePhase
@@ -19,6 +25,7 @@ struct KalamApp: App {
     @State private var deepLinkedWordID: UUID?
     @State private var deepLinkedTab: Int?
     @State private var activeAppLockTarget: AppLockTarget?
+    @State private var activeQuizSprint: QuizSprintLaunch?
 
     init() {
         let container = AppGroup.makeModelContainer()
@@ -35,7 +42,8 @@ struct KalamApp: App {
                 quickAddAutoRecord: $quickAddAutoRecord,
                 deepLinkedWordID: $deepLinkedWordID,
                 deepLinkedTab: $deepLinkedTab,
-                activeAppLockTarget: $activeAppLockTarget
+                activeAppLockTarget: $activeAppLockTarget,
+                activeQuizSprint: $activeQuizSprint
             )
             .environment(audioManager)
             .environment(settings)
@@ -46,7 +54,8 @@ struct KalamApp: App {
             }
             .onAppear {
                 NotificationManager.shared.onOpenWordID = { uuid in
-                    deepLinkedWordID = uuid
+                    // Tapping a Quiz Notification launches a 5-Word Quiz Sprint starting with that word!
+                    activeQuizSprint = QuizSprintLaunch(seedWordID: uuid, mode: settings.quizSprintMode)
                 }
                 consumePendingShortcutAction()
                 WidgetCenter.shared.reloadAllTimelines()

@@ -10,6 +10,7 @@ struct MainTabView: View {
     @Binding var deepLinkedWordID: UUID?
     @Binding var deepLinkedTab: Int?
     @Binding var activeAppLockTarget: AppLockTarget?
+    @Binding var activeQuizSprint: QuizSprintLaunch?
 
     @State private var selectedTab = 0
     @State private var presentedWord: VocabWord?
@@ -22,7 +23,7 @@ struct MainTabView: View {
                 }
                 .tag(0)
 
-            FlashcardDeckView()
+            FlashcardDeckView(activeQuizSprint: $activeQuizSprint)
                 .tabItem {
                     Label("Practice", systemImage: "rectangle.portrait.on.rectangle.portrait.angled.fill")
                 }
@@ -74,6 +75,9 @@ struct MainTabView: View {
         }
         .fullScreenCover(item: $activeAppLockTarget) { target in
             AppLockQuizView(appName: target.appName)
+        }
+        .fullScreenCover(item: $activeQuizSprint) { launch in
+            QuizSprintView(seedWordID: launch.seedWordID, initialMode: launch.mode)
         }
     }
 
@@ -441,5 +445,731 @@ struct AppLockQuizView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - 5-Word Quiz Sprint (Listen & Pick, Speed Match, Type Franco, 3-Heart Arcade, Mix All)
+
+private struct SprintWordItem: Identifiable, Hashable {
+    let id: UUID
+    let franco: String
+    let pronunciation: String
+    let arabicScript: String
+    let meaning: String
+    let audioFileName: String?
+    let hasAudio: Bool
+}
+
+private enum SprintQuestionKind {
+    case listenAndPick
+    case multipleChoiceARtoEN
+    case multipleChoiceENtoAR
+    case typeFranco
+}
+
+private struct SprintQuestion: Identifiable {
+    let id = UUID()
+    let word: SprintWordItem
+    let kind: SprintQuestionKind
+    let choices: [String]
+    let correctAnswer: String
+}
+
+struct QuizSprintView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Environment(AppSettings.self) private var settings
+    @Environment(AudioManager.self) private var audioManager
+    @Query private var allWords: [VocabWord]
+
+    let seedWordID: UUID?
+    let initialMode: QuizSprintMode
+
+    @State private var selectedMode: QuizSprintMode
+    @State private var sprintWords: [SprintWordItem] = []
+    @State private var questions: [SprintQuestion] = []
+    @State private var currentIndex = 0
+    @State private var selectedChoice: String? = nil
+    @State private var typedAnswer = ""
+    @State private var typeResultCorrect: Bool? = nil
+    @State private var hearts = 3
+    @State private var correctCount = 0
+    @State private var finished = false
+    @State private var failedArcade = false
+
+    // Speed Match state
+    @State private var leftOrder: [SprintWordItem] = []
+    @State private var rightOrder: [SprintWordItem] = []
+    @State private var selectedLeftID: UUID? = nil
+    @State private var matchedIDs: Set<UUID> = []
+    @State private var wrongFlashID: UUID? = nil
+    @State private var timeRemaining = 30
+    @State private var matchTimer: Timer? = nil
+
+    init(seedWordID: UUID?, initialMode: QuizSprintMode) {
+        self.seedWordID = seedWordID
+        self.initialMode = initialMode
+        _selectedMode = State(initialValue: initialMode)
+    }
+
+    private var currentQuestion: SprintQuestion? {
+        guard currentIndex >= 0 && currentIndex < questions.count else { return nil }
+        return questions[currentIndex]
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                settings.colorTheme.cardGradient
+                    .ignoresSafeArea()
+
+                if finished {
+                    sprintSummaryView
+                } else if selectedMode == .speedMatch {
+                    speedMatchView
+                } else if let q = currentQuestion {
+                    questionView(q)
+                } else {
+                    ProgressView()
+                        .tint(.white)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        cleanup()
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        ForEach(QuizSprintMode.allCases) { mode in
+                            Button {
+                                selectedMode = mode
+                                settings.quizSprintMode = mode
+                                startSprint()
+                            } label: {
+                                Label(mode.displayName, systemImage: mode.systemImage)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: selectedMode.systemImage)
+                            Text(selectedMode.displayName)
+                        }
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.white.opacity(0.18))
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                    }
+                }
+            }
+            .onAppear {
+                if sprintWords.isEmpty {
+                    startSprint()
+                }
+            }
+            .onDisappear {
+                cleanup()
+            }
+        }
+    }
+
+    // MARK: - Question View (Listen & Pick, Type Franco, Arcade, Mix All)
+    private func questionView(_ q: SprintQuestion) -> some View {
+        VStack(spacing: 18) {
+            // Top progress + hearts
+            HStack {
+                HStack(spacing: 6) {
+                    ForEach(0..<max(1, questions.count), id: \.self) { idx in
+                        Capsule()
+                            .fill(idx < currentIndex ? Color(red: 0.45, green: 0.85, blue: 0.55) : (idx == currentIndex ? settings.colorTheme.highlightGold : .white.opacity(0.25)))
+                            .frame(width: idx == currentIndex ? 24 : 10, height: 7)
+                    }
+                }
+                Spacer()
+                if selectedMode == .arcadeHearts || selectedMode == .mixAll {
+                    HStack(spacing: 3) {
+                        ForEach(0..<3, id: \.self) { i in
+                            Image(systemName: i < hearts ? "heart.fill" : "heart")
+                                .font(.caption)
+                                .foregroundStyle(i < hearts ? Color.red : .white.opacity(0.35))
+                        }
+                    }
+                }
+                Text("\(currentIndex + 1)/\(questions.count)")
+                    .font(.caption.monospacedDigit().weight(.bold))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .padding(.horizontal)
+
+            // Prompt Card
+            VStack(spacing: 12) {
+                if q.kind == .listenAndPick {
+                    Image(systemName: "headphones.circle.fill")
+                        .font(.system(size: 52))
+                        .foregroundStyle(settings.colorTheme.highlightGold)
+
+                    Text("Listen & Pick the Meaning")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+
+                    HStack(spacing: 10) {
+                        Button {
+                            Haptics.tap()
+                            playAudio(for: q.word, slow: false)
+                        } label: {
+                            Label("Play Again", systemImage: "speaker.wave.2.fill")
+                                .font(.subheadline.weight(.bold))
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .background(.white.opacity(0.2))
+                                .foregroundStyle(.white)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            Haptics.tap()
+                            playAudio(for: q.word, slow: true)
+                        } label: {
+                            Label("Slow", systemImage: "tortoise.fill")
+                                .font(.subheadline.weight(.bold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .background(.white.opacity(0.14))
+                                .foregroundStyle(.white)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if selectedChoice != nil {
+                        Text("\(q.word.franco) • \(q.word.arabicScript)")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(settings.colorTheme.highlightGold)
+                            .padding(.top, 4)
+                    }
+                } else if q.kind == .typeFranco {
+                    Text("HOW DO YOU SAY THIS?")
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(.white.opacity(0.7))
+
+                    Text(q.word.meaning)
+                        .font(.system(size: settings.scaled(26), weight: .bold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+
+                    if typeResultCorrect != nil {
+                        VStack(spacing: 4) {
+                            Text(q.word.franco)
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(settings.colorTheme.highlightGold)
+                            if !q.word.pronunciation.isEmpty {
+                                Text(q.word.pronunciation)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.85))
+                            }
+                        }
+                    }
+                } else if q.kind == .multipleChoiceENtoAR {
+                    Text("PICK THE EGYPTIAN ARABIC")
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(.white.opacity(0.7))
+
+                    Text(q.word.meaning)
+                        .font(.system(size: settings.scaled(26), weight: .bold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                } else {
+                    if !q.word.arabicScript.isEmpty {
+                        Text(q.word.arabicScript)
+                            .font(.system(size: settings.scaled(36), weight: .bold))
+                            .foregroundStyle(.white)
+                            .environment(\.layoutDirection, .rightToLeft)
+                    }
+                    Text(q.word.franco)
+                        .font(.system(size: settings.scaled(24), weight: .bold))
+                        .foregroundStyle(settings.colorTheme.highlightGold)
+
+                    if !q.word.pronunciation.isEmpty {
+                        Text(q.word.pronunciation)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                            .background(.black.opacity(0.22))
+                            .clipShape(Capsule())
+                    }
+
+                    Button {
+                        Haptics.tap()
+                        playAudio(for: q.word, slow: false)
+                    } label: {
+                        Label("Hear It", systemImage: "speaker.wave.2.fill")
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(.white.opacity(0.16))
+                            .foregroundStyle(.white)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(22)
+            .frame(maxWidth: .infinity)
+            .background(.white.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding(.horizontal)
+
+            // Answer input (Type-In vs Multiple Choice)
+            if q.kind == .typeFranco {
+                VStack(spacing: 12) {
+                    TextField("Type Franco-Arabic (e.g. 7abibti)", text: $typedAnswer)
+                        .font(.title3.weight(.semibold))
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .padding(16)
+                        .background(.white)
+                        .foregroundStyle(.black)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .disabled(typeResultCorrect != nil)
+                        .onSubmit {
+                            submitTypedAnswer(for: q)
+                        }
+
+                    Button {
+                        submitTypedAnswer(for: q)
+                    } label: {
+                        Text(typeResultCorrect == nil ? "Check Answer" : (typeResultCorrect == true ? "Correct! ✓" : "Answer: \(q.word.franco)"))
+                            .font(.headline.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(
+                                typeResultCorrect == nil
+                                    ? settings.colorTheme.accentColor
+                                    : (typeResultCorrect == true ? Color(red: 0.24, green: 0.68, blue: 0.40) : Color(red: 0.82, green: 0.24, blue: 0.24))
+                            )
+                            .foregroundStyle(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .disabled(typedAnswer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || typeResultCorrect != nil)
+                }
+                .padding(.horizontal)
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(q.choices, id: \.self) { choice in
+                        let isPicked = selectedChoice == choice
+                        let isRight = choice == q.correctAnswer
+                        let bg: Color = {
+                            guard selectedChoice != nil else { return .white.opacity(0.14) }
+                            if isRight { return Color(red: 0.24, green: 0.68, blue: 0.40) }
+                            if isPicked { return Color(red: 0.82, green: 0.24, blue: 0.24) }
+                            return .white.opacity(0.08)
+                        }()
+
+                        Button {
+                            handleChoiceTap(choice, for: q)
+                        } label: {
+                            HStack {
+                                Text(choice)
+                                    .font(.system(size: settings.scaled(16), weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .multilineTextAlignment(.leading)
+                                Spacer()
+                                if selectedChoice != nil && isRight {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.white)
+                                } else if isPicked && !isRight {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(.white)
+                                }
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 14)
+                            .frame(maxWidth: .infinity)
+                            .background(bg)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(selectedChoice != nil)
+                    }
+                }
+                .padding(.horizontal)
+            }
+
+            Spacer(minLength: 4)
+        }
+        .onChange(of: currentIndex) { _, _ in
+            if let q = currentQuestion, q.kind == .listenAndPick {
+                playAudio(for: q.word, slow: false)
+            }
+        }
+    }
+
+    // MARK: - 5-Word Speed Match View
+    private var speedMatchView: some View {
+        VStack(spacing: 16) {
+            HStack {
+                Label("Tap Matching Pairs", systemImage: "bolt.fill")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.white)
+                Spacer()
+                HStack(spacing: 4) {
+                    Image(systemName: "timer")
+                    Text("\(timeRemaining)s")
+                        .monospacedDigit()
+                }
+                .font(.subheadline.weight(.black))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(timeRemaining <= 10 ? Color.red : .white.opacity(0.18))
+                .foregroundStyle(.white)
+                .clipShape(Capsule())
+            }
+            .padding(.horizontal)
+
+            HStack(spacing: 10) {
+                // Left column: Arabic / Franco
+                VStack(spacing: 10) {
+                    ForEach(leftOrder) { item in
+                        let isMatched = matchedIDs.contains(item.id)
+                        let isSelected = selectedLeftID == item.id
+                        Button {
+                            Haptics.tap()
+                            selectedLeftID = item.id
+                        } label: {
+                            VStack(spacing: 2) {
+                                Text(item.franco)
+                                    .font(.subheadline.weight(.bold))
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.75)
+                                if !item.arabicScript.isEmpty {
+                                    Text(item.arabicScript)
+                                        .font(.caption)
+                                        .opacity(0.85)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 62)
+                            .padding(.horizontal, 8)
+                            .background(isMatched ? Color(red: 0.24, green: 0.68, blue: 0.40).opacity(0.45) : (isSelected ? settings.colorTheme.highlightGold : .white.opacity(0.15)))
+                            .foregroundStyle(isSelected ? .black : .white)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .opacity(isMatched ? 0.4 : 1)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isMatched)
+                    }
+                }
+
+                // Right column: English meanings
+                VStack(spacing: 10) {
+                    ForEach(rightOrder) { item in
+                        let isMatched = matchedIDs.contains(item.id)
+                        let isWrong = wrongFlashID == item.id
+                        Button {
+                            handleMatchTap(rightItem: item)
+                        } label: {
+                            Text(item.meaning)
+                                .font(.caption.weight(.bold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(3)
+                                .minimumScaleFactor(0.75)
+                                .frame(maxWidth: .infinity, minHeight: 62)
+                                .padding(.horizontal, 8)
+                                .background(isMatched ? Color(red: 0.24, green: 0.68, blue: 0.40).opacity(0.45) : (isWrong ? Color.red.opacity(0.75) : .white.opacity(0.15)))
+                                .foregroundStyle(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .opacity(isMatched ? 0.4 : 1)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isMatched || selectedLeftID == nil)
+                    }
+                }
+            }
+            .padding(.horizontal)
+
+            Spacer(minLength: 4)
+        }
+    }
+
+    // MARK: - Summary View
+    private var sprintSummaryView: some View {
+        VStack(spacing: 18) {
+            Image(systemName: failedArcade ? "heart.slash.fill" : "trophy.fill")
+                .font(.system(size: 60))
+                .foregroundStyle(failedArcade ? .red : settings.colorTheme.highlightGold)
+
+            Text(failedArcade ? "Out of Hearts!" : "5-Word Sprint Complete!")
+                .font(.title.weight(.bold))
+                .foregroundStyle(.white)
+
+            Text(
+                failedArcade
+                    ? "You got \(correctCount) right — give it another shot!"
+                    : "Bravo! You nailed \(correctCount) of \(sprintWords.count) words and earned +\(earnedBonusXP) XP toward your streak & prizes!"
+            )
+            .font(.subheadline)
+            .foregroundStyle(.white.opacity(0.88))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 28)
+
+            VStack(spacing: 10) {
+                Button {
+                    Haptics.tap()
+                    startSprint()
+                } label: {
+                    Label("Play Another 5-Word Sprint", systemImage: "bolt.fill")
+                        .font(.headline.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(.white)
+                        .foregroundStyle(settings.colorTheme.secondaryAccent)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+
+                Button {
+                    dismiss()
+                } label: {
+                    Text("Done")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.vertical, 8)
+                }
+            }
+            .padding(.horizontal, 28)
+        }
+    }
+
+    private var earnedBonusXP: Int {
+        let base = correctCount * 12
+        return (selectedMode == .arcadeHearts && !failedArcade) ? base * 2 : base + 20
+    }
+
+    // MARK: - Sprint Logic
+
+    private func startSprint() {
+        cleanup()
+        finished = false
+        failedArcade = false
+        currentIndex = 0
+        selectedChoice = nil
+        typedAnswer = ""
+        typeResultCorrect = nil
+        hearts = 3
+        correctCount = 0
+        matchedIDs = []
+        selectedLeftID = nil
+        wrongFlashID = nil
+        timeRemaining = 30
+
+        let learning = allWords.filter { !$0.isMastered }
+        let pool = learning.count >= 5 ? learning : allWords
+        guard !pool.isEmpty else {
+            finished = true
+            return
+        }
+
+        var picked: [VocabWord] = []
+        if let seedWordID, let seed = allWords.first(where: { $0.id == seedWordID }) {
+            picked.append(seed)
+        }
+
+        var remaining = pool.filter { w in !picked.contains(where: { $0.id == w.id }) }
+        while picked.count < min(5, pool.count), !remaining.isEmpty {
+            if let next = VocabWord.pickWeightedWord(from: remaining) {
+                picked.append(next)
+                remaining.removeAll { $0.id == next.id }
+            } else {
+                break
+            }
+        }
+
+        let items = picked.map {
+            SprintWordItem(
+                id: $0.id,
+                franco: $0.franco,
+                pronunciation: $0.pronunciation,
+                arabicScript: $0.arabicScript,
+                meaning: $0.meaning,
+                audioFileName: $0.audioFileName,
+                hasAudio: $0.hasAudio
+            )
+        }
+        sprintWords = items
+
+        if selectedMode == .speedMatch {
+            leftOrder = items.shuffled()
+            rightOrder = items.shuffled()
+            startMatchTimer()
+            return
+        }
+
+        let allItems = allWords.map {
+            SprintWordItem(
+                id: $0.id,
+                franco: $0.franco,
+                pronunciation: $0.pronunciation,
+                arabicScript: $0.arabicScript,
+                meaning: $0.meaning,
+                audioFileName: $0.audioFileName,
+                hasAudio: $0.hasAudio
+            )
+        }
+
+        let mixKinds: [SprintQuestionKind] = [.listenAndPick, .multipleChoiceARtoEN, .multipleChoiceENtoAR, .typeFranco]
+        questions = items.enumerated().map { idx, item in
+            let kind: SprintQuestionKind = {
+                switch selectedMode {
+                case .listenAndPick: return .listenAndPick
+                case .typeFranco: return .typeFranco
+                case .arcadeHearts: return idx % 2 == 0 ? .multipleChoiceARtoEN : .listenAndPick
+                case .mixAll: return mixKinds[idx % mixKinds.count]
+                case .speedMatch: return .multipleChoiceARtoEN
+                }
+            }()
+
+            let distractors = allItems.filter { $0.id != item.id }.shuffled().prefix(3)
+            if kind == .multipleChoiceENtoAR {
+                var opts = distractors.map(\.franco).filter { $0 != item.franco }
+                opts.append(item.franco)
+                return SprintQuestion(word: item, kind: kind, choices: Array(Set(opts)).shuffled(), correctAnswer: item.franco)
+            } else {
+                var opts = distractors.map(\.meaning).filter { $0 != item.meaning }
+                opts.append(item.meaning)
+                return SprintQuestion(word: item, kind: kind, choices: Array(Set(opts)).shuffled(), correctAnswer: item.meaning)
+            }
+        }
+
+        if let first = questions.first, first.kind == .listenAndPick {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                playAudio(for: first.word, slow: false)
+            }
+        }
+    }
+
+    private func playAudio(for item: SprintWordItem, slow: Bool) {
+        if !slow, let fileName = item.audioFileName, item.hasAudio {
+            audioManager.play(fileName: fileName)
+        } else {
+            audioManager.speakArabic(
+                arabicScript: item.arabicScript,
+                franco: item.franco,
+                key: "sprint-\(item.id.uuidString)-\(slow ? "s" : "n")",
+                slow: slow
+            )
+        }
+    }
+
+    private func handleChoiceTap(_ choice: String, for q: SprintQuestion) {
+        selectedChoice = choice
+        let isCorrect = (choice == q.correctAnswer)
+        processResult(isCorrect: isCorrect)
+    }
+
+    private func submitTypedAnswer(for q: SprintQuestion) {
+        let userNorm = normalizeFrancoForCheck(typedAnswer)
+        let targetNorm = normalizeFrancoForCheck(q.word.franco)
+        let isCorrect = !userNorm.isEmpty && (userNorm == targetNorm || targetNorm.contains(userNorm) && userNorm.count >= max(3, targetNorm.count - 2))
+        typeResultCorrect = isCorrect
+        processResult(isCorrect: isCorrect)
+    }
+
+    private func normalizeFrancoForCheck(_ text: String) -> String {
+        text.lowercased()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "7", with: "h")
+            .replacingOccurrences(of: "3", with: "a")
+            .replacingOccurrences(of: "2", with: "")
+            .replacingOccurrences(of: "'", with: "")
+            .replacingOccurrences(of: "5", with: "kh")
+            .replacingOccurrences(of: "ee", with: "i")
+            .replacingOccurrences(of: "oo", with: "u")
+            .replacingOccurrences(of: "ou", with: "u")
+            .replacingOccurrences(of: "y", with: "i")
+            .replacingOccurrences(of: " ", with: "")
+    }
+
+    private func processResult(isCorrect: Bool) {
+        if isCorrect {
+            Haptics.success()
+            correctCount += 1
+            settings.recordPracticeActivity(xp: 12, countsTowardGoal: true)
+        } else {
+            Haptics.learning()
+            if selectedMode == .arcadeHearts || selectedMode == .mixAll {
+                hearts = max(0, hearts - 1)
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + (isCorrect ? 0.6 : 1.15)) {
+            selectedChoice = nil
+            typedAnswer = ""
+            typeResultCorrect = nil
+
+            if (selectedMode == .arcadeHearts || selectedMode == .mixAll) && hearts == 0 {
+                failedArcade = true
+                withAnimation(.spring) { finished = true }
+                return
+            }
+
+            if currentIndex + 1 < questions.count {
+                withAnimation(.snappy) { currentIndex += 1 }
+            } else {
+                settings.recordPracticeActivity(xp: 20, countsTowardGoal: false)
+                withAnimation(.spring) { finished = true }
+            }
+        }
+    }
+
+    private func startMatchTimer() {
+        matchTimer?.invalidate()
+        matchTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+            Task { @MainActor in
+                if timeRemaining > 0 {
+                    timeRemaining -= 1
+                } else {
+                    matchTimer?.invalidate()
+                    withAnimation(.spring) { finished = true }
+                }
+            }
+        }
+    }
+
+    private func handleMatchTap(rightItem: SprintWordItem) {
+        guard let leftID = selectedLeftID else { return }
+        if leftID == rightItem.id {
+            Haptics.success()
+            matchedIDs.insert(rightItem.id)
+            selectedLeftID = nil
+            correctCount += 1
+            settings.recordPracticeActivity(xp: 12, countsTowardGoal: true)
+
+            if matchedIDs.count == sprintWords.count {
+                matchTimer?.invalidate()
+                settings.recordPracticeActivity(xp: 25, countsTowardGoal: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    withAnimation(.spring) { finished = true }
+                }
+            }
+        } else {
+            Haptics.learning()
+            wrongFlashID = rightItem.id
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                wrongFlashID = nil
+            }
+        }
+    }
+
+    private func cleanup() {
+        matchTimer?.invalidate()
+        matchTimer = nil
+        audioManager.stopAllAudio()
     }
 }

@@ -260,6 +260,7 @@ enum ThemeStore {
     static let dailyQuizMinuteKey = "kalam.pref.dailyQuizMinute"
     static let dailyQuizEndHourKey = "kalam.pref.dailyQuizEndHour"
     static let dailyQuizEndMinuteKey = "kalam.pref.dailyQuizEndMinute"
+    static let quizSprintModeKey = "kalam.pref.quizSprintMode"
 
     // Streak & Prizes keys
     static let dailyStreakGoalKey = "kalam.streak.dailyGoal"
@@ -288,6 +289,38 @@ enum ThemeStore {
     static var widgetShowPronunciation: Bool {
         if AppGroup.sharedDefaults.object(forKey: widgetShowPronunciationKey) == nil { return true }
         return AppGroup.sharedDefaults.bool(forKey: widgetShowPronunciationKey)
+    }
+}
+
+// MARK: - 5-Word Quiz Sprint Modes
+
+enum QuizSprintMode: String, CaseIterable, Identifiable, Codable {
+    case mixAll = "mixAll"
+    case listenAndPick = "listenAndPick"
+    case speedMatch = "speedMatch"
+    case typeFranco = "typeFranco"
+    case arcadeHearts = "arcadeHearts"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .mixAll: return "Mix All"
+        case .listenAndPick: return "Listen & Pick"
+        case .speedMatch: return "5-Word Speed Match"
+        case .typeFranco: return "Type the Franco"
+        case .arcadeHearts: return "3-Heart Arcade"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .mixAll: return "shuffle"
+        case .listenAndPick: return "headphones"
+        case .speedMatch: return "bolt.fill"
+        case .typeFranco: return "keyboard"
+        case .arcadeHearts: return "heart.fill"
+        }
     }
 }
 

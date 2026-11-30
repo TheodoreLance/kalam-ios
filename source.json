@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "1.4.0",
+          "buildVersion": "11",
+          "date": "2026-11-30T14:10:50Z",
+          "localizedDescription": "Added selectable 5-Word Quiz Sprints (Listen & Pick, 5-Word Speed Match, Type the Franco, 3-Heart Arcade, and Mix All) launched from notifications or Practice tab, plus cleaned up the top-bar streak counter.",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v1.4.0/Kalam.ipa",
+          "size": 1540477,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.3.0",
           "buildVersion": "10",
           "date": "2026-11-30T13:15:56Z",

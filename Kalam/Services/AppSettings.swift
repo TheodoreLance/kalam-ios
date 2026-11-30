@@ -96,6 +96,12 @@ final class AppSettings {
         }
     }
 
+    var quizSprintMode: QuizSprintMode {
+        didSet {
+            AppGroup.sharedDefaults.set(quizSprintMode.rawValue, forKey: ThemeStore.quizSprintModeKey)
+        }
+    }
+
     // MARK: - Streak & Prize Unlocks
 
     var dailyStreakGoal: Int {
@@ -286,6 +292,7 @@ final class AppSettings {
         self.dailyQuizMinute = d.object(forKey: ThemeStore.dailyQuizMinuteKey) == nil ? 0 : d.integer(forKey: ThemeStore.dailyQuizMinuteKey)
         self.dailyQuizEndHour = d.object(forKey: ThemeStore.dailyQuizEndHourKey) == nil ? 21 : d.integer(forKey: ThemeStore.dailyQuizEndHourKey)
         self.dailyQuizEndMinute = d.object(forKey: ThemeStore.dailyQuizEndMinuteKey) == nil ? 0 : d.integer(forKey: ThemeStore.dailyQuizEndMinuteKey)
+        self.quizSprintMode = QuizSprintMode(rawValue: d.string(forKey: ThemeStore.quizSprintModeKey) ?? "") ?? .mixAll
 
         // Streak & Rewards defaults
         self.dailyStreakGoal = d.object(forKey: ThemeStore.dailyStreakGoalKey) == nil ? 5 : max(1, d.integer(forKey: ThemeStore.dailyStreakGoalKey))

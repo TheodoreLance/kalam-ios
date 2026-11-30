@@ -412,6 +412,12 @@ struct ProgressViewTab: View {
 
                 // MARK: - Quiz Notifications (Multiple Per Day + Quick Bursts)
                 Section {
+                    Picker("5-Word Quiz Mode", selection: $bindableSettings.quizSprintMode) {
+                        ForEach(QuizSprintMode.allCases) { mode in
+                            Label(mode.displayName, systemImage: mode.systemImage).tag(mode)
+                        }
+                    }
+
                     Toggle("Scheduled Quiz Notifications", isOn: $bindableSettings.dailyQuizEnabled)
                         .onChange(of: settings.dailyQuizEnabled) { _, _ in
                             rescheduleNotifications()

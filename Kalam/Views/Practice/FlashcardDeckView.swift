@@ -8,6 +8,8 @@ struct FlashcardDeckView: View {
     @Environment(AppSettings.self) private var settings
     @Query private var allWords: [VocabWord]
 
+    @Binding var activeQuizSprint: QuizSprintLaunch?
+
     @State private var selectedCategory: String? = nil
     @State private var includeMastered = false
     @State private var englishFirst = false
@@ -110,17 +112,13 @@ struct FlashcardDeckView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 4) {
                         Image(systemName: "flame.fill")
-                            .font(.caption2)
+                            .font(.caption.weight(.bold))
                             .foregroundStyle(settings.currentStreak > 0 ? .orange : .secondary)
-                        Text("\(settings.currentStreak)d")
-                            .font(.caption.monospacedDigit().weight(.bold))
-                        Text("• \(min(settings.todayReviewsCount, settings.dailyStreakGoal))/\(settings.dailyStreakGoal)")
-                            .font(.caption2.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.secondary)
+                        Text("\(settings.currentStreak)")
+                            .font(.subheadline.monospacedDigit().weight(.bold))
+                            .foregroundStyle(.primary)
                     }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(settings.isGoalMetToday ? Color.orange.opacity(0.18) : Color(.quaternarySystemFill)))
+                    .fixedSize()
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
@@ -205,6 +203,22 @@ struct FlashcardDeckView: View {
             }
 
             Spacer()
+
+            Button {
+                Haptics.tap()
+                activeQuizSprint = QuizSprintLaunch(seedWordID: nil, mode: settings.quizSprintMode)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "bolt.fill")
+                    Text("5-Word Quiz")
+                }
+                .font(.caption.weight(.bold))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 8)
+                .background(settings.colorTheme.accentColor)
+                .foregroundStyle(.white)
+                .clipShape(Capsule())
+            }
 
             Toggle(isOn: $includeMastered) {
                 Image(systemName: includeMastered ? "checkmark.seal.fill" : "checkmark.seal")
