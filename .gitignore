@@ -1,0 +1,12 @@
+# Build outputs
+build/
+DerivedData/
+
+# Xcode user state
+*.xcuserdata/
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+
+# macOS
+.DS_Store

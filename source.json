@@ -1,0 +1,40 @@
+{
+  "name": "Kalam",
+  "identifier": "com.kalam.source",
+  "subtitle": "Egyptian Arabic Vault & Widgets",
+  "description": "Personal Egyptian Arabic learning app with voice recordings, flashcards, spaced repetition, and interactive Home & Lock Screen widgets.",
+  "iconURL": "https://raw.githubusercontent.com/TheodoreLance/kalam-ios/main/assets/icon.png",
+  "tintColor": "#C85A32",
+  "apps": [
+    {
+      "name": "Kalam",
+      "bundleIdentifier": "com.kalam.arabicvault",
+      "developerName": "Theodore Lance",
+      "subtitle": "Egyptian Arabic Vault & Widgets",
+      "localizedDescription": "Personal Egyptian Arabic vocabulary vault with voice pronunciation recordings, 3D flashcards, spaced repetition, and interactive Home Screen & Lock Screen widgets.",
+      "iconURL": "https://raw.githubusercontent.com/TheodoreLance/kalam-ios/main/assets/icon.png",
+      "tintColor": "#C85A32",
+      "category": "education",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-11-29T20:17:00-05:00",
+          "localizedDescription": "Initial release with 102 Egyptian Arabic words, voice recordings, 3D flashcards, and interactive widgets.",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v1.0.0/Kalam.ipa",
+          "size": 880387,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {
+          "NSMicrophoneUsageDescription": "Kalam uses the microphone so you can record spoken Egyptian Arabic pronunciations for your vocabulary cards."
+        }
+      }
+    }
+  ],
+  "news": []
+}

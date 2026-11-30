@@ -1,0 +1,288 @@
+import SwiftData
+import SwiftUI
+import WidgetKit
+
+struct WordVaultView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(AudioManager.self) private var audioManager
+    @Query(sort: \VocabWord.createdAt, order: .reverse) private var words: [VocabWord]
+
+    @State private var searchText = ""
+    @State private var selectedCategory: String? = nil
+    @State private var statusFilter: StatusFilter = .all
+    @State private var showingAddSheet = false
+
+    enum StatusFilter: String, CaseIterable, Identifiable {
+        case all = "All"
+        case learning = "Learning"
+        case mastered = "Mastered"
+        var id: String { rawValue }
+    }
+
+    private var availableCategories: [String] {
+        let builtIn = WordCategory.allCases.map(\.rawValue)
+        let custom = Set(words.map(\.category)).subtracting(builtIn).sorted()
+        return builtIn + custom
+    }
+
+    private var filteredWords: [VocabWord] {
+        words.filter { word in
+            switch statusFilter {
+            case .all: break
+            case .learning: if word.isMastered { return false }
+            case .mastered: if !word.isMastered { return false }
+            }
+
+            if let selectedCategory, word.category != selectedCategory {
+                return false
+            }
+
+            let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty { return true }
+
+            return word.franco.localizedCaseInsensitiveContains(trimmed)
+                || word.pronunciation.localizedCaseInsensitiveContains(trimmed)
+                || word.arabicScript.localizedCaseInsensitiveContains(trimmed)
+                || word.meaning.localizedCaseInsensitiveContains(trimmed)
+                || word.notes.localizedCaseInsensitiveContains(trimmed)
+                || word.category.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    private var learningCount: Int {
+        words.filter { !$0.isMastered }.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                filterHeader
+
+                if filteredWords.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Words Found", systemImage: "character.book.closed")
+                    } description: {
+                        Text(words.isEmpty ? "Tap + to add your first Arabic word." : "Try clearing your search or category filter.")
+                    } actions: {
+                        if !searchText.isEmpty || selectedCategory != nil || statusFilter != .all {
+                            Button("Clear Filters") {
+                                searchText = ""
+                                selectedCategory = nil
+                                statusFilter = .all
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                    }
+                    .frame(maxHeight: .infinity)
+                } else {
+                    List {
+                        ForEach(filteredWords) { word in
+                            NavigationLink {
+                                WordDetailView(word: word)
+                            } label: {
+                                WordRowView(word: word)
+                            }
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                Button {
+                                    toggleMastered(word)
+                                } label: {
+                                    Label(
+                                        word.isMastered ? "Unmaster" : "Mastered",
+                                        systemImage: word.isMastered ? "arrow.uturn.backward" : "checkmark.seal.fill"
+                                    )
+                                }
+                                .tint(word.isMastered ? .orange : AppTheme.oliveSage)
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    deleteWord(word)
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                }
+            }
+            .navigationTitle("Kalam Vault")
+            .searchable(text: $searchText, prompt: "Search Franco, Arabic, or meaning")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Text("\(learningCount) learning")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(.quaternary))
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingAddSheet = true
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.title3)
+                    }
+                    .accessibilityLabel("Add Word")
+                }
+            }
+            .sheet(isPresented: $showingAddSheet) {
+                WordEditorSheet(wordToEdit: nil)
+            }
+        }
+    }
+
+    private var filterHeader: some View {
+        VStack(spacing: 10) {
+            Picker("Filter", selection: $statusFilter) {
+                ForEach(StatusFilter.allCases) { filter in
+                    Text(filter.rawValue).tag(filter)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    CategoryChip(
+                        title: "All (\(words.count))",
+                        icon: "sparkles",
+                        color: AppTheme.terracotta,
+                        isSelected: selectedCategory == nil
+                    ) {
+                        withAnimation(.snappy) { selectedCategory = nil }
+                    }
+
+                    ForEach(availableCategories, id: \.self) { category in
+                        let count = words.filter { $0.category == category }.count
+                        if count > 0 {
+                            CategoryChip(
+                                title: "\(WordCategory.shortLabel(for: category)) (\(count))",
+                                icon: WordCategory.icon(for: category),
+                                color: AppTheme.categoryColor(category),
+                                isSelected: selectedCategory == category
+                            ) {
+                                withAnimation(.snappy) {
+                                    selectedCategory = (selectedCategory == category) ? nil : category
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private func toggleMastered(_ word: VocabWord) {
+        withAnimation {
+            word.setMastered(!word.isMastered)
+            try? modelContext.save()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    private func deleteWord(_ word: VocabWord) {
+        audioManager.deleteRecording(fileName: word.audioFileName)
+        modelContext.delete(word)
+        try? modelContext.save()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+
+private struct WordRowView: View {
+    @Environment(AudioManager.self) private var audioManager
+    let word: VocabWord
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(word.franco)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+
+                    if word.isMastered {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.oliveSage)
+                    }
+                }
+
+                Text(word.meaning)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+
+                HStack(spacing: 8) {
+                    if !word.pronunciation.isEmpty {
+                        Text(word.pronunciation)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.terracotta)
+                            .lineLimit(1)
+                    }
+
+                    Text(WordCategory.shortLabel(for: word.category))
+                        .font(.caption2.weight(.medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(AppTheme.categoryColor(word.category).opacity(0.14))
+                        .foregroundStyle(AppTheme.categoryColor(word.category))
+                        .clipShape(Capsule())
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            VStack(alignment: .trailing, spacing: 6) {
+                if !word.arabicScript.isEmpty {
+                    Text(word.arabicScript)
+                        .font(.title3.weight(.semibold))
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .lineLimit(1)
+                }
+
+                if let fileName = word.audioFileName, word.hasAudio {
+                    let playingThis = audioManager.isPlaying && audioManager.activeFileName == fileName
+                    Button {
+                        audioManager.play(fileName: fileName)
+                    } label: {
+                        Image(systemName: playingThis ? "stop.circle.fill" : "speaker.wave.2.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(playingThis ? AppTheme.terracotta : AppTheme.nileTeal)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Play pronunciation")
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct CategoryChip: View {
+    let title: String
+    let icon: String
+    let color: Color
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.caption2)
+                Text(title)
+                    .font(.caption.weight(.semibold))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .background(isSelected ? color : Color(.secondarySystemFill))
+            .foregroundStyle(isSelected ? .white : .primary)
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
