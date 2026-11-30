@@ -3,7 +3,8 @@ import SwiftData
 import UserNotifications
 import WidgetKit
 
-/// Schedules daily Egyptian Arabic quiz notifications with interactive long-press actions.
+/// Schedules multiple Egyptian Arabic quiz notifications per day (up to 60 queued ahead)
+/// plus instant on-demand quiz bursts, with interactive long-press actions.
 @MainActor
 final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationManager()
@@ -11,6 +12,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static let quizCategoryID = "KALAM_DAILY_QUIZ"
     static let revealActionID = "KALAM_REVEAL_ACTION"
     static let masteredActionID = "KALAM_MASTERED_ACTION"
+
+    private static let maxQueuedDaily = 60
 
     var onOpenWordID: ((UUID) -> Void)?
 
@@ -46,57 +49,99 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    func pendingQuizCount() async -> Int {
+        let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        return requests.filter { $0.identifier.hasPrefix("kalam.") }.count
+    }
+
+    /// Schedules up to 60 upcoming quiz notifications spaced evenly between
+    /// `startHour:startMinute` and `endHour:endMinute`, `perDay` times per day.
     func rescheduleDailyQuiz(
         enabled: Bool,
-        hour: Int,
-        minute: Int,
+        perDay: Int,
+        startHour: Int,
+        startMinute: Int,
+        endHour: Int,
+        endMinute: Int,
         words: [VocabWord]
-    ) async -> Bool {
+    ) async -> (granted: Bool, scheduledCount: Int) {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: (0..<7).map { "kalam.daily.\($0)" })
+        let existing = await center.pendingNotificationRequests()
+        let dailyIDs = existing.map(\.identifier).filter { $0.hasPrefix("kalam.daily.") }
+        center.removePendingNotificationRequests(withIdentifiers: dailyIDs)
 
-        guard enabled else { return true }
+        guard enabled else { return (true, 0) }
         let granted = await requestPermission()
-        guard granted else { return false }
+        guard granted else { return (false, 0) }
 
         let pool = words.filter { !$0.isMastered }
         let candidates = pool.isEmpty ? words : pool
-        guard !candidates.isEmpty else { return true }
+        guard !candidates.isEmpty else { return (true, 0) }
+
+        let clampedPerDay = max(1, min(12, perDay))
+        let startTotalMinutes = startHour * 60 + startMinute
+        var endTotalMinutes = endHour * 60 + endMinute
+        if endTotalMinutes <= startTotalMinutes {
+            endTotalMinutes = min(23 * 60 + 45, startTotalMinutes + 600)
+        }
+
+        // Compute evenly spaced minute-of-day slots
+        var dailySlots: [Int] = []
+        if clampedPerDay == 1 {
+            dailySlots = [startTotalMinutes]
+        } else {
+            let span = max(clampedPerDay - 1, endTotalMinutes - startTotalMinutes)
+            for i in 0..<clampedPerDay {
+                let minuteOfDay = startTotalMinutes + (span * i) / (clampedPerDay - 1)
+                dailySlots.append(minuteOfDay)
+            }
+        }
 
         var remaining = candidates
         let calendar = Calendar.current
         let now = Date()
+        var scheduled = 0
+        var dayOffset = 0
 
-        for dayOffset in 0..<7 {
-            guard let word = VocabWord.pickWeightedWord(from: remaining) ?? candidates.randomElement() else {
-                continue
+        while scheduled < Self.maxQueuedDaily && dayOffset < 35 {
+            guard let targetDay = calendar.date(byAdding: .day, value: dayOffset, to: now) else { break }
+            let dayBase = calendar.dateComponents([.year, .month, .day], from: targetDay)
+
+            for slotMinute in dailySlots {
+                guard scheduled < Self.maxQueuedDaily else { break }
+
+                var comps = dayBase
+                comps.hour = slotMinute / 60
+                comps.minute = slotMinute % 60
+
+                guard let fireDate = calendar.date(from: comps), fireDate > now.addingTimeInterval(15) else {
+                    continue
+                }
+
+                guard let word = VocabWord.pickWeightedWord(from: remaining) ?? candidates.randomElement() else {
+                    continue
+                }
+                remaining.removeAll { $0.id == word.id }
+                if remaining.isEmpty { remaining = candidates }
+
+                let content = makeQuizContent(for: word)
+                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                let request = UNNotificationRequest(
+                    identifier: "kalam.daily.\(scheduled)",
+                    content: content,
+                    trigger: trigger
+                )
+                try? await center.add(request)
+                scheduled += 1
             }
-            remaining.removeAll { $0.id == word.id }
-            if remaining.isEmpty { remaining = candidates }
 
-            guard let targetDay = calendar.date(byAdding: .day, value: dayOffset, to: now) else { continue }
-            var comps = calendar.dateComponents([.year, .month, .day], from: targetDay)
-            comps.hour = hour
-            comps.minute = minute
-
-            // Skip today's slot if time already passed
-            if dayOffset == 0, let scheduledDate = calendar.date(from: comps), scheduledDate <= now {
-                continue
-            }
-
-            let content = makeQuizContent(for: word)
-            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-            let request = UNNotificationRequest(
-                identifier: "kalam.daily.\(dayOffset)",
-                content: content,
-                trigger: trigger
-            )
-            try? await center.add(request)
+            dayOffset += 1
         }
 
-        return true
+        return (true, scheduled)
     }
 
+    /// Sends 1 test notification in 5 seconds.
     func sendTestNotification(words: [VocabWord]) async -> Bool {
         let granted = await requestPermission()
         guard granted else { return false }
@@ -105,7 +150,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let content = makeQuizContent(for: word)
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)
         let request = UNNotificationRequest(
-            identifier: "kalam.test.\(UUID().uuidString)",
+            identifier: "kalam.burst.\(UUID().uuidString)",
             content: content,
             trigger: trigger
         )
@@ -113,9 +158,44 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         return true
     }
 
+    /// Sends an on-demand burst of `count` quiz notifications spaced `intervalSeconds` apart.
+    func sendQuizBurst(count: Int, intervalSeconds: TimeInterval, words: [VocabWord]) async -> (granted: Bool, sent: Int) {
+        let granted = await requestPermission()
+        guard granted else { return (false, 0) }
+
+        let pool = words.filter { !$0.isMastered }
+        let candidates = pool.isEmpty ? words : pool
+        guard !candidates.isEmpty else { return (true, 0) }
+
+        let center = UNUserNotificationCenter.current()
+        var remaining = candidates
+        var sent = 0
+
+        for i in 0..<max(1, min(10, count)) {
+            guard let word = VocabWord.pickWeightedWord(from: remaining) ?? candidates.randomElement() else {
+                break
+            }
+            remaining.removeAll { $0.id == word.id }
+            if remaining.isEmpty { remaining = candidates }
+
+            let delay = max(5, TimeInterval(i) * intervalSeconds + 5)
+            let content = makeQuizContent(for: word)
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+            let request = UNNotificationRequest(
+                identifier: "kalam.burst.\(UUID().uuidString)",
+                content: content,
+                trigger: trigger
+            )
+            try? await center.add(request)
+            sent += 1
+        }
+
+        return (true, sent)
+    }
+
     private func makeQuizContent(for word: VocabWord) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = "Kalam Daily Quiz 🇪🇬"
+        content.title = "Kalam Quiz 🇪🇬"
         content.subtitle = "Long-press for actions • Tap to reveal"
         let arabicPart = word.arabicScript.isEmpty ? "" : " (\(word.arabicScript))"
         content.body = "What does \"\(word.franco)\"\(arabicPart) mean?"

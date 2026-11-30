@@ -65,6 +65,12 @@ final class AppSettings {
         }
     }
 
+    var dailyQuizPerDay: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(dailyQuizPerDay, forKey: ThemeStore.dailyQuizPerDayKey)
+        }
+    }
+
     var dailyQuizHour: Int {
         didSet {
             AppGroup.sharedDefaults.set(dailyQuizHour, forKey: ThemeStore.dailyQuizHourKey)
@@ -74,6 +80,18 @@ final class AppSettings {
     var dailyQuizMinute: Int {
         didSet {
             AppGroup.sharedDefaults.set(dailyQuizMinute, forKey: ThemeStore.dailyQuizMinuteKey)
+        }
+    }
+
+    var dailyQuizEndHour: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(dailyQuizEndHour, forKey: ThemeStore.dailyQuizEndHourKey)
+        }
+    }
+
+    var dailyQuizEndMinute: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(dailyQuizEndMinute, forKey: ThemeStore.dailyQuizEndMinuteKey)
         }
     }
 
@@ -88,8 +106,11 @@ final class AppSettings {
         self.widgetShowArabic = d.object(forKey: ThemeStore.widgetShowArabicKey) == nil ? true : d.bool(forKey: ThemeStore.widgetShowArabicKey)
         self.widgetShowPronunciation = d.object(forKey: ThemeStore.widgetShowPronunciationKey) == nil ? true : d.bool(forKey: ThemeStore.widgetShowPronunciationKey)
         self.dailyQuizEnabled = d.bool(forKey: ThemeStore.dailyQuizEnabledKey)
+        self.dailyQuizPerDay = d.object(forKey: ThemeStore.dailyQuizPerDayKey) == nil ? 3 : max(1, d.integer(forKey: ThemeStore.dailyQuizPerDayKey))
         self.dailyQuizHour = d.object(forKey: ThemeStore.dailyQuizHourKey) == nil ? 9 : d.integer(forKey: ThemeStore.dailyQuizHourKey)
         self.dailyQuizMinute = d.object(forKey: ThemeStore.dailyQuizMinuteKey) == nil ? 0 : d.integer(forKey: ThemeStore.dailyQuizMinuteKey)
+        self.dailyQuizEndHour = d.object(forKey: ThemeStore.dailyQuizEndHourKey) == nil ? 21 : d.integer(forKey: ThemeStore.dailyQuizEndHourKey)
+        self.dailyQuizEndMinute = d.object(forKey: ThemeStore.dailyQuizEndMinuteKey) == nil ? 0 : d.integer(forKey: ThemeStore.dailyQuizEndMinuteKey)
     }
 
     func scaled(_ baseSize: CGFloat) -> CGFloat {

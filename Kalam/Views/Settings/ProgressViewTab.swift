@@ -11,6 +11,9 @@ struct ProgressViewTab: View {
     @State private var exportText: String?
     @State private var showingExportSheet = false
     @State private var showingCheatSheet = false
+    @State private var queuedNotificationCount = 0
+
+    private let frequencyOptions = [1, 2, 3, 4, 6, 8, 12]
 
     private var masteredCount: Int {
         words.filter(\.isMastered).count
@@ -29,7 +32,7 @@ struct ProgressViewTab: View {
         return Double(masteredCount) / Double(words.count)
     }
 
-    private var quizTimeBinding: Binding<Date> {
+    private var quizStartTimeBinding: Binding<Date> {
         Binding(
             get: {
                 var comps = DateComponents()
@@ -41,6 +44,23 @@ struct ProgressViewTab: View {
                 let comps = Calendar.current.dateComponents([.hour, .minute], from: newDate)
                 settings.dailyQuizHour = comps.hour ?? 9
                 settings.dailyQuizMinute = comps.minute ?? 0
+                rescheduleNotifications()
+            }
+        )
+    }
+
+    private var quizEndTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                var comps = DateComponents()
+                comps.hour = settings.dailyQuizEndHour
+                comps.minute = settings.dailyQuizEndMinute
+                return Calendar.current.date(from: comps) ?? Date()
+            },
+            set: { newDate in
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: newDate)
+                settings.dailyQuizEndHour = comps.hour ?? 21
+                settings.dailyQuizEndMinute = comps.minute ?? 0
                 rescheduleNotifications()
             }
         )
@@ -151,32 +171,98 @@ struct ProgressViewTab: View {
                     Toggle("Show Pronunciation on Widgets", isOn: $bindableSettings.widgetShowPronunciation)
                 }
 
-                // MARK: - Daily Quiz Notification
+                // MARK: - Quiz Notifications (Multiple Per Day + Quick Bursts)
                 Section {
-                    Toggle("Daily Quiz Notification", isOn: $bindableSettings.dailyQuizEnabled)
+                    Toggle("Scheduled Quiz Notifications", isOn: $bindableSettings.dailyQuizEnabled)
                         .onChange(of: settings.dailyQuizEnabled) { _, _ in
                             rescheduleNotifications()
                         }
 
                     if settings.dailyQuizEnabled {
-                        DatePicker("Quiz Time", selection: quizTimeBinding, displayedComponents: .hourAndMinute)
+                        Picker("Quizzes Per Day", selection: $bindableSettings.dailyQuizPerDay) {
+                            ForEach(frequencyOptions, id: \.self) { count in
+                                Text("\(count)× / day").tag(count)
+                            }
+                        }
+                        .onChange(of: settings.dailyQuizPerDay) { _, _ in
+                            rescheduleNotifications()
+                        }
+
+                        DatePicker(
+                            settings.dailyQuizPerDay == 1 ? "Quiz Time" : "Start Time",
+                            selection: quizStartTimeBinding,
+                            displayedComponents: .hourAndMinute
+                        )
+
+                        if settings.dailyQuizPerDay > 1 {
+                            DatePicker(
+                                "End Time",
+                                selection: quizEndTimeBinding,
+                                displayedComponents: .hourAndMinute
+                            )
+                        }
+
+                        HStack {
+                            Label("Queued Upcoming Quizzes", systemImage: "clock.badge.checkmark")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(queuedNotificationCount)")
+                                .font(.caption.monospacedDigit().weight(.bold))
+                                .foregroundStyle(settings.colorTheme.accentColor)
+                        }
                     }
 
                     Button {
                         Haptics.tap()
                         Task {
                             let ok = await NotificationManager.shared.sendTestNotification(words: words)
+                            queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
                             statusBanner = ok
-                                ? "Test quiz scheduled! Lock your phone or wait 5 seconds."
+                                ? "1 quiz coming in 5 seconds!"
                                 : "Enable notifications for Kalam in iOS Settings first."
                         }
                     } label: {
-                        Label("Send Test Quiz Notification (5s)", systemImage: "bell.badge.fill")
+                        Label("Send 1 Quiz Now (5s)", systemImage: "bell.badge.fill")
+                    }
+
+                    Button {
+                        Haptics.tap()
+                        Task {
+                            let res = await NotificationManager.shared.sendQuizBurst(
+                                count: 3,
+                                intervalSeconds: 60,
+                                words: words
+                            )
+                            queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
+                            statusBanner = res.granted
+                                ? "Queued \(res.sent) rapid quizzes (starting in 5s, then every 1 min)!"
+                                : "Enable notifications for Kalam in iOS Settings first."
+                        }
+                    } label: {
+                        Label("Send 3 Quick Quizzes (1m apart)", systemImage: "bell.and.waves.left.and.right.fill")
+                    }
+
+                    Button {
+                        Haptics.tap()
+                        Task {
+                            let res = await NotificationManager.shared.sendQuizBurst(
+                                count: 5,
+                                intervalSeconds: 15 * 60,
+                                words: words
+                            )
+                            queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
+                            statusBanner = res.granted
+                                ? "Queued \(res.sent) quizzes spaced every 15 minutes!"
+                                : "Enable notifications for Kalam in iOS Settings first."
+                        }
+                    } label: {
+                        Label("Send 5 Quizzes (15m apart)", systemImage: "sparkles.rectangle.stack.fill")
                     }
                 } header: {
-                    Text("Daily Reminder")
+                    Text("Quiz Notifications")
                 } footer: {
-                    Text("Get one phrase you're still learning each day. Long-press the notification to reveal the answer or mark it mastered.")
+                    Text("Schedule up to 12 quizzes per day evenly spaced across your active hours, or send instant bursts anytime. Long-press any notification to reveal or mark mastered.")
                 }
 
                 // MARK: - Quick-Add Shortcuts & Cheat Sheet
@@ -265,6 +351,9 @@ struct ProgressViewTab: View {
                 }
             }
             .navigationTitle("Customize & Stats")
+            .task {
+                queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
+            }
             .sheet(isPresented: $showingCheatSheet) {
                 FrancoCheatSheetView()
             }
@@ -297,18 +386,22 @@ struct ProgressViewTab: View {
 
     private func rescheduleNotifications() {
         Task {
-            let ok = await NotificationManager.shared.rescheduleDailyQuiz(
+            let result = await NotificationManager.shared.rescheduleDailyQuiz(
                 enabled: settings.dailyQuizEnabled,
-                hour: settings.dailyQuizHour,
-                minute: settings.dailyQuizMinute,
+                perDay: settings.dailyQuizPerDay,
+                startHour: settings.dailyQuizHour,
+                startMinute: settings.dailyQuizMinute,
+                endHour: settings.dailyQuizEndHour,
+                endMinute: settings.dailyQuizEndMinute,
                 words: words
             )
+            queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
             if settings.dailyQuizEnabled {
-                statusBanner = ok
-                    ? String(format: "Daily quiz scheduled for %02d:%02d.", settings.dailyQuizHour, settings.dailyQuizMinute)
+                statusBanner = result.granted
+                    ? "Scheduled \(settings.dailyQuizPerDay)×/day (\(result.scheduledCount) upcoming quizzes queued)."
                     : "Notification permission denied. Enable it in iOS Settings."
             } else {
-                statusBanner = "Daily quiz reminders turned off."
+                statusBanner = "Scheduled quiz notifications turned off."
             }
         }
     }

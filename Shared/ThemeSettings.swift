@@ -137,8 +137,11 @@ enum ThemeStore {
     static let widgetShowArabicKey = "kalam.pref.widgetShowArabic"
     static let widgetShowPronunciationKey = "kalam.pref.widgetShowPronunciation"
     static let dailyQuizEnabledKey = "kalam.pref.dailyQuizEnabled"
+    static let dailyQuizPerDayKey = "kalam.pref.dailyQuizPerDay"
     static let dailyQuizHourKey = "kalam.pref.dailyQuizHour"
     static let dailyQuizMinuteKey = "kalam.pref.dailyQuizMinute"
+    static let dailyQuizEndHourKey = "kalam.pref.dailyQuizEndHour"
+    static let dailyQuizEndMinuteKey = "kalam.pref.dailyQuizEndMinute"
 
     static var currentTheme: KalamColorTheme {
         let raw = AppGroup.sharedDefaults.string(forKey: themeKey) ?? KalamColorTheme.nileTeal.rawValue

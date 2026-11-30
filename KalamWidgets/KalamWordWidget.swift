@@ -9,6 +9,7 @@ struct KalamWordWidget: Widget {
         StaticConfiguration(kind: kind, provider: KalamWidgetProvider()) { entry in
             KalamWordWidgetEntryView(entry: entry)
         }
+        .contentMarginsDisabled()
         .configurationDisplayName("Kalam Word")
         .description("Practice Egyptian Arabic right from your Home Screen (Small, Medium, or Large) or Lock Screen.")
         .supportedFamilies([
@@ -44,7 +45,7 @@ struct KalamWordWidgetEntryView: View {
 
     private var masteryProgress: Double {
         guard entry.totalCount > 0 else { return 0 }
-        return Double(entry.masteredCount) / Double(entry.totalCount)
+        return min(1, max(0, Double(entry.masteredCount) / Double(entry.totalCount)))
     }
 
     var body: some View {
@@ -66,8 +67,8 @@ struct KalamWordWidgetEntryView: View {
 
     // MARK: - Home Screen (Small)
     private var smallHomeView: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
                 Text(WordCategory.shortLabel(for: entry.category).uppercased())
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(accentHighlight)
@@ -78,7 +79,7 @@ struct KalamWordWidgetEntryView: View {
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(primaryText.opacity(0.85))
                 }
-                Spacer()
+                Spacer(minLength: 2)
                 Button(intent: ToggleMeaningIntent()) {
                     Image(systemName: entry.hideMeaning ? "eye.slash.fill" : "eye.fill")
                         .font(.system(size: 11))
@@ -87,23 +88,23 @@ struct KalamWordWidgetEntryView: View {
                 .buttonStyle(.plain)
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
 
             if entry.showArabic && !entry.arabicScript.isEmpty {
                 Text(entry.arabicScript)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(primaryText)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.65)
                     .environment(\.layoutDirection, .rightToLeft)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
             Text(entry.franco)
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(primaryText)
                 .lineLimit(2)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.75)
 
             if entry.hideMeaning {
                 Text("Tap eye to reveal")
@@ -155,6 +156,8 @@ struct KalamWordWidgetEntryView: View {
                 .buttonStyle(.plain)
             }
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .containerBackground(for: .widget) {
             widgetBackground
         }
@@ -162,12 +165,13 @@ struct KalamWordWidgetEntryView: View {
 
     // MARK: - Home Screen (Medium)
     private var mediumHomeView: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Label(WordCategory.shortLabel(for: entry.category), systemImage: WordCategory.icon(for: entry.category))
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(accentHighlight)
                     .widgetAccentable()
+                    .lineLimit(1)
 
                 if entry.gender != .neutral {
                     Text(entry.gender.shortLabel)
@@ -179,7 +183,7 @@ struct KalamWordWidgetEntryView: View {
                         .clipShape(Capsule())
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 Text("\(entry.learningRemaining) left")
                     .font(.caption2.weight(.medium))
@@ -194,13 +198,13 @@ struct KalamWordWidgetEntryView: View {
                 .buttonStyle(.plain)
             }
 
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(entry.franco)
                         .font(.headline.weight(.bold))
                         .foregroundStyle(primaryText)
                         .lineLimit(2)
-                        .minimumScaleFactor(0.85)
+                        .minimumScaleFactor(0.8)
 
                     if entry.showPronunciation && !entry.pronunciation.isEmpty {
                         Text(entry.pronunciation)
@@ -214,10 +218,10 @@ struct KalamWordWidgetEntryView: View {
 
                 if entry.showArabic && !entry.arabicScript.isEmpty {
                     Text(entry.arabicScript)
-                        .font(.system(size: 26, weight: .bold))
+                        .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(primaryText)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.65)
+                        .minimumScaleFactor(0.6)
                         .environment(\.layoutDirection, .rightToLeft)
                 }
             }
@@ -226,6 +230,7 @@ struct KalamWordWidgetEntryView: View {
                 Text("Meaning hidden — tap eye to check")
                     .font(.caption.italic())
                     .foregroundStyle(secondaryText.opacity(0.8))
+                    .lineLimit(1)
             } else {
                 Text(entry.meaning)
                     .font(.subheadline.weight(.medium))
@@ -233,7 +238,7 @@ struct KalamWordWidgetEntryView: View {
                     .lineLimit(2)
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
 
             HStack(spacing: 10) {
                 Button(intent: NextWordIntent()) {
@@ -272,36 +277,39 @@ struct KalamWordWidgetEntryView: View {
                 .buttonStyle(.plain)
             }
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .containerBackground(for: .widget) {
             widgetBackground
         }
     }
 
-    // MARK: - Home Screen (Large — Full Square Study Card)
+    // MARK: - Home Screen (Large — Balanced Full Square Study Card)
     private var largeHomeView: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             // Top bar: Category + Gender + Quick Add + Eye toggle
             HStack(spacing: 8) {
                 Label(WordCategory.shortLabel(for: entry.category), systemImage: WordCategory.icon(for: entry.category))
                     .font(.caption.weight(.bold))
                     .foregroundStyle(accentHighlight)
                     .widgetAccentable()
+                    .lineLimit(1)
 
                 if entry.gender != .neutral {
                     Text(entry.gender.shortLabel)
                         .font(.caption2.weight(.bold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(.primary.opacity(0.16))
+                        .background(isFullColor ? .white.opacity(0.16) : .primary.opacity(0.16))
                         .foregroundStyle(primaryText)
                         .clipShape(Capsule())
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 Link(destination: URL(string: "kalam://quick-add")!) {
                     Image(systemName: "plus.circle.fill")
-                        .font(.title3)
+                        .font(.body)
                         .foregroundStyle(secondaryText)
                 }
 
@@ -313,51 +321,54 @@ struct KalamWordWidgetEntryView: View {
                 .buttonStyle(.plain)
             }
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
-            // Big centered Arabic + Franco + Pronunciation
-            VStack(spacing: 10) {
+            // Centered Arabic + Franco + Pronunciation
+            VStack(spacing: 8) {
                 if entry.showArabic && !entry.arabicScript.isEmpty {
                     Text(entry.arabicScript)
-                        .font(.system(size: 40, weight: .bold))
+                        .font(.system(size: 34, weight: .bold))
                         .foregroundStyle(primaryText)
                         .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.65)
+                        .minimumScaleFactor(0.6)
                         .lineLimit(2)
                         .environment(\.layoutDirection, .rightToLeft)
                 }
 
                 Text(entry.franco)
-                    .font(.system(size: 26, weight: .bold))
+                    .font(.system(size: 23, weight: .bold))
                     .foregroundStyle(primaryText)
                     .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.7)
                     .lineLimit(2)
 
                 if entry.showPronunciation && !entry.pronunciation.isEmpty {
                     Text(entry.pronunciation)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(accentHighlight)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(isFullColor ? .black.opacity(0.22) : .primary.opacity(0.1))
+                        .padding(.vertical, 4)
+                        .background(isFullColor ? .black.opacity(0.24) : .primary.opacity(0.12))
                         .clipShape(Capsule())
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
             .frame(maxWidth: .infinity)
 
-            // Meaning & Notes card
-            VStack(spacing: 6) {
+            // Meaning & Notes box
+            VStack(spacing: 4) {
                 if entry.hideMeaning {
                     Text("Meaning hidden — tap the eye to check")
                         .font(.subheadline.italic())
                         .foregroundStyle(secondaryText.opacity(0.8))
+                        .multilineTextAlignment(.center)
                 } else {
                     Text(entry.meaning)
-                        .font(.title3.weight(.semibold))
+                        .font(.headline.weight(.semibold))
                         .foregroundStyle(primaryText)
                         .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.8)
                         .lineLimit(2)
 
                     if !entry.notes.isEmpty {
@@ -369,35 +380,45 @@ struct KalamWordWidgetEntryView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
             .background(isFullColor ? .white.opacity(0.10) : .primary.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
-            // Mini mastery progress bar
-            VStack(spacing: 4) {
+            // Compact custom progress bar (avoids ProgressView's extra vertical bloat)
+            VStack(spacing: 5) {
                 HStack {
-                    Text("Mastery Progress")
+                    Text("Mastery")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(secondaryText)
                     Spacer()
-                    Text("\(entry.masteredCount)/\(entry.totalCount) mastered")
-                        .font(.caption2.monospacedDigit().weight(.semibold))
+                    Text("\(entry.masteredCount) / \(entry.totalCount)")
+                        .font(.caption2.monospacedDigit().weight(.bold))
                         .foregroundStyle(accentHighlight)
                 }
-                ProgressView(value: masteryProgress)
-                    .tint(accentHighlight)
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(isFullColor ? .white.opacity(0.18) : .primary.opacity(0.18))
+                        Capsule()
+                            .fill(accentHighlight)
+                            .frame(width: max(6, geo.size.width * masteryProgress))
+                    }
+                }
+                .frame(height: 6)
             }
 
-            // Big tactile Next + Mastered buttons
+            // Bottom action buttons with generous symmetric clearance
             HStack(spacing: 10) {
                 Button(intent: NextWordIntent()) {
                     Label("Next Word", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.subheadline.weight(.bold))
+                        .font(.caption.weight(.bold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 9)
                         .foregroundStyle(primaryText)
                         .background(
                             Capsule()
@@ -412,9 +433,9 @@ struct KalamWordWidgetEntryView: View {
 
                 Button(intent: MarkMasteredIntent(wordID: entry.wordID)) {
                     Label("Mastered", systemImage: "checkmark.seal.fill")
-                        .font(.subheadline.weight(.bold))
+                        .font(.caption.weight(.bold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 9)
                         .foregroundStyle(primaryText)
                         .widgetAccentable()
                         .background(
@@ -429,6 +450,8 @@ struct KalamWordWidgetEntryView: View {
                 .buttonStyle(.plain)
             }
         }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .containerBackground(for: .widget) {
             widgetBackground
         }
@@ -464,6 +487,7 @@ struct KalamWordWidgetEntryView: View {
                     .lineLimit(1)
             }
         }
+        .padding(.horizontal, 2)
         .containerBackground(for: .widget) {
             Color.clear
         }

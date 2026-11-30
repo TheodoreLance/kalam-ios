@@ -45,10 +45,27 @@ struct KalamApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {
                         consumePendingShortcutAction()
+                        topUpNotificationsIfEnabled()
                     }
                 }
         }
         .modelContainer(modelContainer)
+    }
+
+    private func topUpNotificationsIfEnabled() {
+        guard settings.dailyQuizEnabled else { return }
+        let words = (try? modelContainer.mainContext.fetch(FetchDescriptor<VocabWord>())) ?? []
+        Task {
+            _ = await NotificationManager.shared.rescheduleDailyQuiz(
+                enabled: true,
+                perDay: settings.dailyQuizPerDay,
+                startHour: settings.dailyQuizHour,
+                startMinute: settings.dailyQuizMinute,
+                endHour: settings.dailyQuizEndHour,
+                endMinute: settings.dailyQuizEndMinute,
+                words: words
+            )
+        }
     }
 
     private func consumePendingShortcutAction() {
