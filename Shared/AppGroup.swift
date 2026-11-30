@@ -61,7 +61,7 @@ enum AppGroup {
     /// Creates the shared SwiftData `ModelContainer` backed by a SQLite store
     /// inside the App Group container.
     static func makeModelContainer() -> ModelContainer {
-        let schema = Schema([VocabWord.self])
+        let schema = Schema([VocabWord.self, MiniDialogue.self])
         let storeURL = containerURL.appendingPathComponent("KalamVault.store")
 
         let configuration = ModelConfiguration(

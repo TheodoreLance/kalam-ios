@@ -1,6 +1,43 @@
 import Foundation
 import SwiftData
 
+/// Speaker/recipient gender applicability in Egyptian Arabic.
+enum WordGender: String, CaseIterable, Identifiable, Codable {
+    case neutral = "neutral"
+    case masculine = "masculine"
+    case feminine = "feminine"
+    case both = "both"
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .neutral: return ""
+        case .masculine: return "♂"
+        case .feminine: return "♀"
+        case .both: return "♂/♀"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .neutral: return "Neutral"
+        case .masculine: return "To a Guy (♂)"
+        case .feminine: return "To a Girl (♀)"
+        case .both: return "Both Forms (♂/♀)"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .neutral: return "Neutral"
+        case .masculine: return "♂ Guy"
+        case .feminine: return "♀ Girl"
+        case .both: return "♂/♀ Pair"
+        }
+    }
+}
+
 /// Built-in categories matching Egyptian Arabic study topics,
 /// while still allowing custom category names in `VocabWord.category`.
 enum WordCategory: String, CaseIterable, Identifiable {
@@ -61,6 +98,9 @@ final class VocabWord {
     var category: String
     var audioFileName: String?
 
+    // Gender tag (default value guarantees zero-data-loss SwiftData lightweight migration)
+    var genderRaw: String = WordGender.neutral.rawValue
+
     // Spaced repetition & mastery fields
     var isMastered: Bool
     var difficultyScore: Int
@@ -78,6 +118,7 @@ final class VocabWord {
         meaning: String,
         notes: String = "",
         category: String = WordCategory.greetings.rawValue,
+        gender: WordGender = .neutral,
         audioFileName: String? = nil,
         isMastered: Bool = false,
         difficultyScore: Int = 3,
@@ -94,6 +135,7 @@ final class VocabWord {
         self.meaning = meaning
         self.notes = notes
         self.category = category
+        self.genderRaw = gender.rawValue
         self.audioFileName = audioFileName
         self.isMastered = isMastered
         self.difficultyScore = difficultyScore
@@ -102,6 +144,11 @@ final class VocabWord {
         self.lastReviewed = lastReviewed
         self.nextReviewDate = nextReviewDate
         self.createdAt = createdAt
+    }
+
+    var gender: WordGender {
+        get { WordGender(rawValue: genderRaw) ?? .neutral }
+        set { genderRaw = newValue.rawValue }
     }
 
     var hasAudio: Bool {
@@ -121,25 +168,23 @@ final class VocabWord {
         return max(1, difficultyScore * 2 + dueBonus)
     }
 
-    /// Called when user taps "Still Learning" during flashcard practice.
+    /// Called when user taps or swipes "Still Learning" during flashcard practice.
     func markStillLearning() {
         isMastered = false
         streak = 0
         timesReviewed += 1
         difficultyScore = min(10, difficultyScore + 2)
         lastReviewed = Date()
-        // Review again soon (10 minutes)
         nextReviewDate = Calendar.current.date(byAdding: .minute, value: 10, to: Date()) ?? Date()
     }
 
-    /// Called when user taps "Know It" during flashcard practice.
+    /// Called when user taps or swipes "Know It" during flashcard practice.
     func markKnowIt() {
         timesReviewed += 1
         streak += 1
         difficultyScore = max(1, difficultyScore - 1)
         lastReviewed = Date()
 
-        // Simple expanding spaced-repetition intervals: 1d -> 3d -> 7d -> Mastered
         switch streak {
         case 1:
             nextReviewDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
@@ -201,6 +246,7 @@ struct VocabWordBackup: Codable {
     var meaning: String
     var notes: String
     var category: String
+    var gender: String?
     var isMastered: Bool
     var difficultyScore: Int
     var streak: Int

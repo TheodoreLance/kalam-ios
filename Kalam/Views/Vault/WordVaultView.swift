@@ -5,12 +5,14 @@ import WidgetKit
 struct WordVaultView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AudioManager.self) private var audioManager
+    @Environment(AppSettings.self) private var settings
     @Query(sort: \VocabWord.createdAt, order: .reverse) private var words: [VocabWord]
 
     @State private var searchText = ""
     @State private var selectedCategory: String? = nil
     @State private var statusFilter: StatusFilter = .all
     @State private var showingAddSheet = false
+    @State private var showingCheatSheet = false
 
     enum StatusFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -116,8 +118,23 @@ struct WordVaultView: View {
                         .padding(.vertical, 4)
                         .background(Capsule().fill(.quaternary))
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
+                        Haptics.tap()
+                        showingCheatSheet = true
+                    } label: {
+                        Text("2·3·7")
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(settings.colorTheme.accentColor.opacity(0.16))
+                            .foregroundStyle(settings.colorTheme.accentColor)
+                            .clipShape(Capsule())
+                    }
+                    .accessibilityLabel("Franco-Arabic Cheat Sheet")
+
+                    Button {
+                        Haptics.tap()
                         showingAddSheet = true
                     } label: {
                         Image(systemName: "plus.circle.fill")
@@ -128,6 +145,9 @@ struct WordVaultView: View {
             }
             .sheet(isPresented: $showingAddSheet) {
                 WordEditorSheet(wordToEdit: nil)
+            }
+            .sheet(isPresented: $showingCheatSheet) {
+                FrancoCheatSheetView()
             }
         }
     }
@@ -147,7 +167,7 @@ struct WordVaultView: View {
                     CategoryChip(
                         title: "All (\(words.count))",
                         icon: "sparkles",
-                        color: AppTheme.terracotta,
+                        color: settings.colorTheme.accentColor,
                         isSelected: selectedCategory == nil
                     ) {
                         withAnimation(.snappy) { selectedCategory = nil }
@@ -180,6 +200,7 @@ struct WordVaultView: View {
         withAnimation {
             word.setMastered(!word.isMastered)
             try? modelContext.save()
+            Haptics.success()
             WidgetCenter.shared.reloadAllTimelines()
         }
     }
@@ -194,15 +215,20 @@ struct WordVaultView: View {
 
 private struct WordRowView: View {
     @Environment(AudioManager.self) private var audioManager
+    @Environment(AppSettings.self) private var settings
     let word: VocabWord
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .center, spacing: 6) {
                     Text(word.franco)
-                        .font(.headline)
+                        .font(.system(size: settings.scaled(17), weight: .bold))
                         .foregroundStyle(.primary)
+
+                    if word.gender != .neutral {
+                        GenderBadgeView(gender: word.gender, compact: true)
+                    }
 
                     if word.isMastered {
                         Image(systemName: "checkmark.seal.fill")
@@ -212,15 +238,15 @@ private struct WordRowView: View {
                 }
 
                 Text(word.meaning)
-                    .font(.subheadline)
+                    .font(.system(size: settings.scaled(15)))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
 
                 HStack(spacing: 8) {
                     if !word.pronunciation.isEmpty {
                         Text(word.pronunciation)
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.terracotta)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(settings.colorTheme.accentColor)
                             .lineLimit(1)
                     }
 
@@ -239,7 +265,7 @@ private struct WordRowView: View {
             VStack(alignment: .trailing, spacing: 6) {
                 if !word.arabicScript.isEmpty {
                     Text(word.arabicScript)
-                        .font(.title3.weight(.semibold))
+                        .font(.system(size: settings.scaled(20), weight: .semibold))
                         .environment(\.layoutDirection, .rightToLeft)
                         .lineLimit(1)
                 }
@@ -247,11 +273,12 @@ private struct WordRowView: View {
                 if let fileName = word.audioFileName, word.hasAudio {
                     let playingThis = audioManager.isPlaying && audioManager.activeFileName == fileName
                     Button {
+                        Haptics.tap()
                         audioManager.play(fileName: fileName)
                     } label: {
                         Image(systemName: playingThis ? "stop.circle.fill" : "speaker.wave.2.circle.fill")
                             .font(.title3)
-                            .foregroundStyle(playingThis ? AppTheme.terracotta : AppTheme.nileTeal)
+                            .foregroundStyle(playingThis ? settings.colorTheme.accentColor : settings.colorTheme.secondaryAccent)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Play pronunciation")

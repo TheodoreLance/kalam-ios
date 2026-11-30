@@ -5,20 +5,24 @@ import WidgetKit
 struct FlashcardDeckView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AudioManager.self) private var audioManager
+    @Environment(AppSettings.self) private var settings
     @Query private var allWords: [VocabWord]
 
     @State private var selectedCategory: String? = nil
     @State private var includeMastered = false
     @State private var englishFirst = false
+    @State private var showingCheatSheet = false
 
     @State private var sessionQueue: [VocabWord] = []
     @State private var currentIndex = 0
     @State private var isFlipped = false
+    @State private var dragOffset: CGSize = .zero
     @State private var reviewedCount = 0
     @State private var knownCount = 0
     @State private var sessionFinished = false
 
     private let sessionLimit = 15
+    private let swipeThreshold: CGFloat = 105
 
     private var currentWord: VocabWord? {
         guard currentIndex >= 0 && currentIndex < sessionQueue.count else { return nil }
@@ -39,11 +43,32 @@ struct FlashcardDeckView: View {
                         FlashcardCardView(
                             word: word,
                             isFlipped: isFlipped,
-                            englishFirst: englishFirst
+                            englishFirst: englishFirst,
+                            dragOffset: dragOffset
                         ) {
+                            Haptics.flip()
                             isFlipped.toggle()
                         }
                         .id(word.id)
+                        .offset(x: dragOffset.width, y: dragOffset.height * 0.25)
+                        .rotationEffect(.degrees(Double(dragOffset.width / 22)))
+                        .gesture(
+                            DragGesture(minimumDistance: 12)
+                                .onChanged { value in
+                                    dragOffset = value.translation
+                                }
+                                .onEnded { value in
+                                    if value.translation.width > swipeThreshold {
+                                        swipeOut(word: word, knewIt: true)
+                                    } else if value.translation.width < -swipeThreshold {
+                                        swipeOut(word: word, knewIt: false)
+                                    } else {
+                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) {
+                                            dragOffset = .zero
+                                        }
+                                    }
+                                }
+                        )
                         .padding(.horizontal)
 
                         actionButtons(for: word)
@@ -58,14 +83,32 @@ struct FlashcardDeckView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Quick Practice")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
+                        Haptics.tap()
+                        showingCheatSheet = true
+                    } label: {
+                        Text("2·3·7")
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(settings.colorTheme.accentColor.opacity(0.16))
+                            .foregroundStyle(settings.colorTheme.accentColor)
+                            .clipShape(Capsule())
+                    }
+                    .accessibilityLabel("Franco Cheat Sheet")
+
+                    Button {
+                        Haptics.tap()
                         buildSession()
                     } label: {
                         Image(systemName: "shuffle")
                     }
                     .accessibilityLabel("Shuffle New Session")
                 }
+            }
+            .sheet(isPresented: $showingCheatSheet) {
+                FrancoCheatSheetView()
             }
             .onAppear {
                 if sessionQueue.isEmpty && !sessionFinished {
@@ -105,6 +148,7 @@ struct FlashcardDeckView: View {
             }
 
             Button {
+                Haptics.tap()
                 withAnimation(.snappy) {
                     englishFirst.toggle()
                     isFlipped = false
@@ -147,7 +191,7 @@ struct FlashcardDeckView: View {
                     .foregroundStyle(AppTheme.oliveSage)
             }
             ProgressView(value: Double(currentIndex), total: Double(max(1, sessionQueue.count)))
-                .tint(AppTheme.terracotta)
+                .tint(settings.colorTheme.accentColor)
         }
         .padding(.horizontal)
     }
@@ -155,7 +199,7 @@ struct FlashcardDeckView: View {
     private func actionButtons(for word: VocabWord) -> some View {
         HStack(spacing: 14) {
             Button {
-                handleStillLearning(word)
+                swipeOut(word: word, knewIt: false)
             } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "arrow.counterclockwise.circle.fill")
@@ -165,14 +209,14 @@ struct FlashcardDeckView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(AppTheme.terracotta.opacity(0.15))
-                .foregroundStyle(AppTheme.terracotta)
+                .background(settings.colorTheme.accentColor.opacity(0.16))
+                .foregroundStyle(settings.colorTheme.accentColor)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .buttonStyle(.plain)
 
             Button {
-                handleKnowIt(word)
+                swipeOut(word: word, knewIt: true)
             } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "checkmark.circle.fill")
@@ -194,7 +238,7 @@ struct FlashcardDeckView: View {
         VStack(spacing: 18) {
             Image(systemName: "party.popper.fill")
                 .font(.system(size: 54))
-                .foregroundStyle(AppTheme.desertGold)
+                .foregroundStyle(settings.colorTheme.highlightGold)
 
             Text("Bravo! Session Complete")
                 .font(.title2.weight(.bold))
@@ -205,6 +249,7 @@ struct FlashcardDeckView: View {
                 .multilineTextAlignment(.center)
 
             Button {
+                Haptics.tap()
                 buildSession()
             } label: {
                 Label("Practice Another Round", systemImage: "play.fill")
@@ -213,7 +258,7 @@ struct FlashcardDeckView: View {
                     .padding(.vertical, 14)
             }
             .buttonStyle(.borderedProminent)
-            .tint(AppTheme.nileTeal)
+            .tint(settings.colorTheme.accentColor)
             .padding(.top, 8)
         }
         .padding(28)
@@ -242,6 +287,7 @@ struct FlashcardDeckView: View {
         sessionFinished = false
         currentIndex = 0
         isFlipped = false
+        dragOffset = .zero
         reviewedCount = 0
         knownCount = 0
 
@@ -251,7 +297,6 @@ struct FlashcardDeckView: View {
             return true
         }
 
-        // Build a weighted session queue: higher difficulty & due words appear first
         var remaining = pool
         var picked: [VocabWord] = []
         let targetCount = min(sessionLimit, remaining.count)
@@ -268,6 +313,27 @@ struct FlashcardDeckView: View {
         sessionQueue = picked
     }
 
+    private func swipeOut(word: VocabWord, knewIt: Bool) {
+        if knewIt {
+            Haptics.success()
+        } else {
+            Haptics.learning()
+        }
+
+        withAnimation(.easeOut(duration: 0.2)) {
+            dragOffset = CGSize(width: knewIt ? 460 : -460, height: 24)
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            dragOffset = .zero
+            if knewIt {
+                handleKnowIt(word)
+            } else {
+                handleStillLearning(word)
+            }
+        }
+    }
+
     private func handleStillLearning(_ word: VocabWord) {
         audioManager.stopPlayback()
         word.markStillLearning()
@@ -276,7 +342,6 @@ struct FlashcardDeckView: View {
 
         reviewedCount += 1
 
-        // Re-insert this card a few spots later so you see it again in the same session
         if sessionQueue.count < 25 {
             let reinsertIndex = min(currentIndex + 3, sessionQueue.count)
             sessionQueue.insert(word, at: reinsertIndex)

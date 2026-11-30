@@ -9,9 +9,16 @@ struct KalamWordEntry: TimelineEntry {
     let pronunciation: String
     let arabicScript: String
     let meaning: String
+    let notes: String
     let category: String
+    let gender: WordGender
     let hideMeaning: Bool
     let learningRemaining: Int
+    let masteredCount: Int
+    let totalCount: Int
+    let theme: KalamColorTheme
+    let showArabic: Bool
+    let showPronunciation: Bool
 
     static let placeholder = KalamWordEntry(
         date: .now,
@@ -20,9 +27,16 @@ struct KalamWordEntry: TimelineEntry {
         pronunciation: "Ham-del-lah al sa-la-ma",
         arabicScript: "الحمد لله على السلامة",
         meaning: "Welcome back / safe travels",
+        notes: "Said when someone arrives safely from a trip",
         category: WordCategory.greetings.rawValue,
+        gender: .neutral,
         hideMeaning: false,
-        learningRemaining: 102
+        learningRemaining: 102,
+        masteredCount: 0,
+        totalCount: 102,
+        theme: .nileTeal,
+        showArabic: true,
+        showPronunciation: true
     )
 }
 
@@ -57,14 +71,16 @@ struct KalamWidgetProvider: TimelineProvider {
         let context = container.mainContext
         let defaults = AppGroup.sharedDefaults
 
-        // Ensure first-run widget shows seeded words even before user opens the app
         SeedData.seedIfNeeded(in: context)
 
         let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
-        let learningCount = words.filter { !$0.isMastered }.count
+        let masteredCount = words.filter(\.isMastered).count
+        let learningCount = words.count - masteredCount
         let hideMeaning = defaults.bool(forKey: AppGroup.widgetHideMeaningKey)
+        let theme = ThemeStore.currentTheme
+        let showArabic = ThemeStore.widgetShowArabic
+        let showPronunciation = ThemeStore.widgetShowPronunciation
 
-        // Check if an interactive intent selected a specific word
         var chosen: VocabWord?
         if let savedID = defaults.string(forKey: AppGroup.currentWidgetWordIDKey),
            let uuid = UUID(uuidString: savedID),
@@ -72,7 +88,6 @@ struct KalamWidgetProvider: TimelineProvider {
             chosen = match
         }
 
-        // Otherwise pick a weighted unmastered word and persist it
         if chosen == nil {
             chosen = VocabWord.pickWeightedWord(from: words)
             if let chosen {
@@ -91,9 +106,16 @@ struct KalamWidgetProvider: TimelineProvider {
             pronunciation: word.pronunciation,
             arabicScript: word.arabicScript,
             meaning: word.meaning,
+            notes: word.notes,
             category: word.category,
+            gender: word.gender,
             hideMeaning: hideMeaning,
-            learningRemaining: learningCount
+            learningRemaining: learningCount,
+            masteredCount: masteredCount,
+            totalCount: words.count,
+            theme: theme,
+            showArabic: showArabic,
+            showPronunciation: showPronunciation
         )
     }
 }

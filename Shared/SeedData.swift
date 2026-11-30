@@ -17,13 +17,60 @@ enum SeedData {
         let defaults = AppGroup.sharedDefaults
         let existingCount = (try? context.fetchCount(FetchDescriptor<VocabWord>())) ?? 0
 
-        guard existingCount == 0 && !defaults.bool(forKey: AppGroup.hasSeededKey) else {
-            return
+        if existingCount == 0 && !defaults.bool(forKey: AppGroup.hasSeededKey) {
+            insertAllSeedWords(into: context)
+            defaults.set(true, forKey: AppGroup.hasSeededKey)
         }
 
-        insertAllSeedWords(into: context)
-        defaults.set(true, forKey: AppGroup.hasSeededKey)
+        backfillStarterGendersIfNeeded(in: context)
     }
+
+    /// Ensures existing v1.0 databases automatically get Masculine/Feminine
+    /// badges on starter words without overwriting custom user edits.
+    @MainActor
+    static func backfillStarterGendersIfNeeded(in context: ModelContext) {
+        let key = "kalam.database.backfilledGenders.v1"
+        guard !AppGroup.sharedDefaults.bool(forKey: key) else { return }
+
+        let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
+        var changed = false
+        for word in words where word.gender == .neutral {
+            let normalized = word.franco.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            if let inferred = starterGenderMap[normalized] {
+                word.gender = inferred
+                changed = true
+            }
+        }
+        if changed {
+            try? context.save()
+        }
+        AppGroup.sharedDefaults.set(true, forKey: key)
+    }
+
+    static let starterGenderMap: [String: WordGender] = [
+        "tewsaly bel salama": .feminine,
+        "allah yesalemek": .feminine,
+        "3amla eh": .feminine,
+        "3amil eh": .masculine,
+        "kefik": .feminine,
+        "ana asif": .masculine,
+        "ana ta3ban": .masculine,
+        "malik": .feminine,
+        "malak": .masculine,
+        "enty gamila": .feminine,
+        "gamil": .masculine,
+        "gamila": .feminine,
+        "lateefa": .feminine,
+        "ba7ebik": .feminine,
+        "amira": .feminine,
+        "sa7bety": .feminine,
+        "el bint dee magnoona": .feminine,
+        "magnoon": .masculine,
+        "ta3ala (m) / ta3ali (f)": .both,
+        "ana raye7": .masculine,
+        "ragel": .masculine,
+        "akh": .masculine
+    ]
 
     /// Re-adds any missing starter words without overwriting custom edits or recordings.
     @MainActor

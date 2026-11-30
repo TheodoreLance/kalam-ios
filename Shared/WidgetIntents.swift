@@ -3,6 +3,10 @@ import Foundation
 import SwiftData
 import WidgetKit
 
+enum QuickAddLaunchKey {
+    static let pendingAction = "kalam.launch.pendingAction"
+}
+
 /// Picks a new weighted-random unmastered word and updates all widgets.
 struct NextWordIntent: AppIntent {
     static var title: LocalizedStringResource = "Next Arabic Word"
@@ -25,7 +29,6 @@ struct NextWordIntent: AppIntent {
         if let nextWord = VocabWord.pickWeightedWord(from: words, excluding: currentID) {
             defaults.set(nextWord.id.uuidString, forKey: AppGroup.currentWidgetWordIDKey)
         }
-        // Reset peek/hide state if active
         defaults.set(false, forKey: AppGroup.widgetHideMeaningKey)
 
         WidgetCenter.shared.reloadAllTimelines()
@@ -89,5 +92,59 @@ struct ToggleMeaningIntent: AppIntent {
         defaults.set(!currentlyHidden, forKey: AppGroup.widgetHideMeaningKey)
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
+    }
+}
+
+/// Opens Kalam directly to the big-text Quick-Add sheet (for Action Button, Control Center, & Siri).
+struct QuickAddWordIntent: AppIntent {
+    static var title: LocalizedStringResource = "Quick Add Arabic Word"
+    static var description = IntentDescription("Opens Kalam straight to the Quick Add flashcard screen.")
+    static var openAppWhenRun: Bool = true
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppGroup.sharedDefaults.set("add", forKey: QuickAddLaunchKey.pendingAction)
+        return .result()
+    }
+}
+
+/// Opens Kalam straight into Quick-Add with the microphone recording immediately.
+struct RecordWordIntent: AppIntent {
+    static var title: LocalizedStringResource = "Record Arabic Word"
+    static var description = IntentDescription("Opens Kalam and starts recording a spoken pronunciation right away.")
+    static var openAppWhenRun: Bool = true
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppGroup.sharedDefaults.set("record", forKey: QuickAddLaunchKey.pendingAction)
+        return .result()
+    }
+}
+
+/// Exposes 1-tap Kalam shortcuts automatically in iOS Shortcuts, Action Button, and Siri.
+struct KalamShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: QuickAddWordIntent(),
+            phrases: [
+                "Add a word in \(.applicationName)",
+                "Quick add Arabic word in \(.applicationName)"
+            ],
+            shortTitle: "Quick Add Word",
+            systemImageName: "plus.circle.fill"
+        )
+        AppShortcut(
+            intent: RecordWordIntent(),
+            phrases: [
+                "Record a word in \(.applicationName)",
+                "Record Arabic in \(.applicationName)"
+            ],
+            shortTitle: "Record Arabic Word",
+            systemImageName: "mic.circle.fill"
+        )
     }
 }

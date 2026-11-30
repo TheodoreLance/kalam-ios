@@ -30,6 +30,18 @@
 		100000250000000000000001 /* KalamWidgetProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000180000000000000001 /* KalamWidgetProvider.swift */; };
 		100000260000000000000001 /* KalamWordWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000190000000000000001 /* KalamWordWidget.swift */; };
 		100000270000000000000001 /* KalamWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000200000000000000001 /* KalamWidgetsBundle.swift */; };
+		100000280000000000000001 /* ThemeSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000250000000000000001 /* ThemeSettings.swift */; };
+		100000290000000000000001 /* ThemeSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000250000000000000001 /* ThemeSettings.swift */; };
+		100000300000000000000001 /* MiniDialogue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000260000000000000001 /* MiniDialogue.swift */; };
+		100000310000000000000001 /* MiniDialogue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000260000000000000001 /* MiniDialogue.swift */; };
+		100000320000000000000001 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000270000000000000001 /* AppSettings.swift */; };
+		100000330000000000000001 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000280000000000000001 /* Haptics.swift */; };
+		100000340000000000000001 /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000290000000000000001 /* NotificationManager.swift */; };
+		100000350000000000000001 /* WordAutoCompleter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000300000000000000001 /* WordAutoCompleter.swift */; };
+		100000360000000000000001 /* FrancoCheatSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000310000000000000001 /* FrancoCheatSheetView.swift */; };
+		100000370000000000000001 /* GenderBadgeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000320000000000000001 /* GenderBadgeView.swift */; };
+		100000380000000000000001 /* DialoguesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000330000000000000001 /* DialoguesView.swift */; };
+		100000390000000000000001 /* KalamControlWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000340000000000000001 /* KalamControlWidgets.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -81,6 +93,16 @@
 		200000220000000000000001 /* Kalam.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kalam.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		200000230000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		200000240000000000000001 /* KalamWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KalamWidgets.entitlements; sourceTree = "<group>"; };
+		200000250000000000000001 /* ThemeSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeSettings.swift; sourceTree = "<group>"; };
+		200000260000000000000001 /* MiniDialogue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniDialogue.swift; sourceTree = "<group>"; };
+		200000270000000000000001 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		200000280000000000000001 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
+		200000290000000000000001 /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationManager.swift; sourceTree = "<group>"; };
+		200000300000000000000001 /* WordAutoCompleter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordAutoCompleter.swift; sourceTree = "<group>"; };
+		200000310000000000000001 /* FrancoCheatSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrancoCheatSheetView.swift; sourceTree = "<group>"; };
+		200000320000000000000001 /* GenderBadgeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenderBadgeView.swift; sourceTree = "<group>"; };
+		200000330000000000000001 /* DialoguesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialoguesView.swift; sourceTree = "<group>"; };
+		200000340000000000000001 /* KalamControlWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KalamControlWidgets.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -118,6 +140,8 @@
 				200000020000000000000001 /* VocabWord.swift */,
 				200000030000000000000001 /* SeedData.swift */,
 				200000040000000000000001 /* WidgetIntents.swift */,
+				200000250000000000000001 /* ThemeSettings.swift */,
+				200000260000000000000001 /* MiniDialogue.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -141,6 +165,7 @@
 			children = (
 				200000180000000000000001 /* KalamWidgetProvider.swift */,
 				200000190000000000000001 /* KalamWordWidget.swift */,
+				200000340000000000000001 /* KalamControlWidgets.swift */,
 				200000200000000000000001 /* KalamWidgetsBundle.swift */,
 				200000230000000000000001 /* Info.plist */,
 				200000240000000000000001 /* KalamWidgets.entitlements */,
@@ -169,6 +194,10 @@
 			isa = PBXGroup;
 			children = (
 				200000070000000000000001 /* AudioManager.swift */,
+				200000270000000000000001 /* AppSettings.swift */,
+				200000280000000000000001 /* Haptics.swift */,
+				200000290000000000000001 /* NotificationManager.swift */,
+				200000300000000000000001 /* WordAutoCompleter.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -177,6 +206,8 @@
 			isa = PBXGroup;
 			children = (
 				200000080000000000000001 /* MainTabView.swift */,
+				600000120000000000000001 /* Components */,
+				600000130000000000000001 /* Dialogues */,
 				600000090000000000000001 /* Vault */,
 				600000100000000000000001 /* Practice */,
 				600000110000000000000001 /* Settings */,
@@ -209,6 +240,23 @@
 				200000140000000000000001 /* ProgressViewTab.swift */,
 			);
 			path = Settings;
+			sourceTree = "<group>";
+		};
+		600000120000000000000001 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				200000310000000000000001 /* FrancoCheatSheetView.swift */,
+				200000320000000000000001 /* GenderBadgeView.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		600000130000000000000001 /* Dialogues */ = {
+			isa = PBXGroup;
+			children = (
+				200000330000000000000001 /* DialoguesView.swift */,
+			);
+			path = Dialogues;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -314,10 +362,19 @@
 				100000020000000000000001 /* VocabWord.swift in Sources */,
 				100000030000000000000001 /* SeedData.swift in Sources */,
 				100000040000000000000001 /* WidgetIntents.swift in Sources */,
+				100000280000000000000001 /* ThemeSettings.swift in Sources */,
+				100000300000000000000001 /* MiniDialogue.swift in Sources */,
 				100000050000000000000001 /* KalamApp.swift in Sources */,
 				100000060000000000000001 /* AppTheme.swift in Sources */,
 				100000070000000000000001 /* AudioManager.swift in Sources */,
+				100000320000000000000001 /* AppSettings.swift in Sources */,
+				100000330000000000000001 /* Haptics.swift in Sources */,
+				100000340000000000000001 /* NotificationManager.swift in Sources */,
+				100000350000000000000001 /* WordAutoCompleter.swift in Sources */,
 				100000080000000000000001 /* MainTabView.swift in Sources */,
+				100000360000000000000001 /* FrancoCheatSheetView.swift in Sources */,
+				100000370000000000000001 /* GenderBadgeView.swift in Sources */,
+				100000380000000000000001 /* DialoguesView.swift in Sources */,
 				100000090000000000000001 /* WordVaultView.swift in Sources */,
 				100000100000000000000001 /* WordDetailView.swift in Sources */,
 				100000110000000000000001 /* WordEditorSheet.swift in Sources */,
@@ -335,8 +392,11 @@
 				100000220000000000000001 /* VocabWord.swift in Sources */,
 				100000230000000000000001 /* SeedData.swift in Sources */,
 				100000240000000000000001 /* WidgetIntents.swift in Sources */,
+				100000290000000000000001 /* ThemeSettings.swift in Sources */,
+				100000310000000000000001 /* MiniDialogue.swift in Sources */,
 				100000250000000000000001 /* KalamWidgetProvider.swift in Sources */,
 				100000260000000000000001 /* KalamWordWidget.swift in Sources */,
+				100000390000000000000001 /* KalamControlWidgets.swift in Sources */,
 				100000270000000000000001 /* KalamWidgetsBundle.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -365,7 +425,7 @@
 				ENABLE_TESTABILITY = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -387,7 +447,7 @@
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";

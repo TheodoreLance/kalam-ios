@@ -6,8 +6,10 @@ struct WordEditorSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(AudioManager.self) private var audioManager
+    @Environment(AppSettings.self) private var settings
 
     let wordToEdit: VocabWord?
+    var autoStartRecording: Bool = false
 
     @State private var draftID: UUID
     @State private var franco: String
@@ -18,17 +20,25 @@ struct WordEditorSheet: View {
     @State private var selectedCategory: String
     @State private var customCategory: String = ""
     @State private var useCustomCategory = false
+    @State private var gender: WordGender
     @State private var audioFileName: String?
 
-    init(wordToEdit: VocabWord?) {
+    @State private var autoCompleteStatus: String?
+    @State private var showAllDetails: Bool
+    @State private var showingCheatSheet = false
+
+    init(wordToEdit: VocabWord?, autoStartRecording: Bool = false) {
         self.wordToEdit = wordToEdit
+        self.autoStartRecording = autoStartRecording
         _draftID = State(initialValue: wordToEdit?.id ?? UUID())
         _franco = State(initialValue: wordToEdit?.franco ?? "")
         _pronunciation = State(initialValue: wordToEdit?.pronunciation ?? "")
         _arabicScript = State(initialValue: wordToEdit?.arabicScript ?? "")
         _meaning = State(initialValue: wordToEdit?.meaning ?? "")
         _notes = State(initialValue: wordToEdit?.notes ?? "")
+        _gender = State(initialValue: wordToEdit?.gender ?? .neutral)
         _audioFileName = State(initialValue: wordToEdit?.audioFileName)
+        _showAllDetails = State(initialValue: wordToEdit != nil)
 
         let initialCat = wordToEdit?.category ?? WordCategory.greetings.rawValue
         if WordCategory(rawValue: initialCat) != nil {
@@ -46,6 +56,11 @@ struct WordEditorSheet: View {
             && !meaning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var canAutoComplete: Bool {
+        !franco.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !meaning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private var hasRecordedAudio: Bool {
         guard let audioFileName else { return false }
         return FileManager.default.fileExists(atPath: AppGroup.audioFileURL(for: audioFileName).path)
@@ -53,81 +68,18 @@ struct WordEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Word") {
-                    TextField("Franco / Arabizi (e.g. 7abibi)", text: $franco)
-                        .autocorrectionDisabled()
-                    TextField("English Meaning (e.g. My love)", text: $meaning)
-                    TextField("Pronunciation (e.g. Ha-bee-bee)", text: $pronunciation)
-                        .autocorrectionDisabled()
-                    TextField("Arabic Script (optional, e.g. حبيبي)", text: $arabicScript)
-                        .environment(\.layoutDirection, .rightToLeft)
+            ScrollView {
+                VStack(spacing: 18) {
+                    quickInputCard
+                    autoCompleteButton
+                    livePreviewCard
+                    voiceRecorderCard
+                    detailsDisclosureSection
                 }
-
-                Section("Category / Tag") {
-                    Toggle("Custom Category", isOn: $useCustomCategory)
-
-                    if useCustomCategory {
-                        TextField("Tag name (e.g. Slang, Family)", text: $customCategory)
-                    } else {
-                        Picker("Category", selection: $selectedCategory) {
-                            ForEach(WordCategory.allCases) { category in
-                                Label(category.rawValue, systemImage: category.systemImage)
-                                    .tag(category.rawValue)
-                            }
-                        }
-                    }
-                }
-
-                Section("Notes") {
-                    TextField("Context, gender form, pronunciation tips...", text: $notes, axis: .vertical)
-                        .lineLimit(3...6)
-                }
-
-                Section("Pronunciation Audio") {
-                    HStack(spacing: 12) {
-                        Button {
-                            Task {
-                                if audioManager.isRecording {
-                                    audioFileName = audioManager.stopRecording()
-                                } else {
-                                    audioFileName = await audioManager.startRecording(
-                                        for: draftID,
-                                        replacing: audioFileName
-                                    )
-                                }
-                            }
-                        } label: {
-                            Label(
-                                audioManager.isRecording ? "Stop Recording" : (hasRecordedAudio ? "Re-record" : "Record Voice"),
-                                systemImage: audioManager.isRecording ? "stop.circle.fill" : "mic.circle.fill"
-                            )
-                            .foregroundStyle(audioManager.isRecording ? .red : AppTheme.terracotta)
-                        }
-
-                        Spacer()
-
-                        if let fileName = audioFileName, hasRecordedAudio, !audioManager.isRecording {
-                            Button {
-                                audioManager.play(fileName: fileName)
-                            } label: {
-                                Label(
-                                    audioManager.isPlaying ? "Stop" : "Play",
-                                    systemImage: audioManager.isPlaying ? "stop.fill" : "play.fill"
-                                )
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                    }
-
-                    if audioManager.isRecording {
-                        Text(String(format: "Recording... %.1fs", audioManager.recordingDuration))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.red)
-                    }
-                }
+                .padding()
             }
-            .navigationTitle(wordToEdit == nil ? "New Word" : "Edit Word")
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(wordToEdit == nil ? "Quick Add Word" : "Edit Word")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -135,18 +87,39 @@ struct WordEditorSheet: View {
                         if audioManager.isRecording {
                             audioManager.stopRecording()
                         }
-                        // Clean up unsaved recording for brand-new draft
                         if wordToEdit == nil, let audioFileName {
                             audioManager.deleteRecording(fileName: audioFileName)
                         }
                         dismiss()
                     }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingCheatSheet = true
+                    } label: {
+                        Text("2·3·7")
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(settings.colorTheme.accentColor.opacity(0.15))
+                            .clipShape(Capsule())
+                    }
+                    .accessibilityLabel("Franco Cheat Sheet")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         saveWord()
                     }
+                    .fontWeight(.bold)
                     .disabled(!canSave)
+                }
+            }
+            .sheet(isPresented: $showingCheatSheet) {
+                FrancoCheatSheetView()
+            }
+            .task {
+                if autoStartRecording && !audioManager.isRecording {
+                    audioFileName = await audioManager.startRecording(for: draftID, replacing: audioFileName)
                 }
             }
             .onDisappear {
@@ -157,18 +130,320 @@ struct WordEditorSheet: View {
         }
     }
 
+    // MARK: - Big-Text Quick Input
+    private var quickInputCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("How does it sound?", systemImage: "mouth.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.secondary)
+
+                TextField("e.g. 7abibti, we7eshtini, shwaya", text: $franco)
+                    .font(.system(size: settings.scaled(22), weight: .bold))
+                    .autocorrectionDisabled()
+                    .padding(14)
+                    .background(Color(.tertiarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Label("What does it mean?", systemImage: "text.bubble.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.secondary)
+
+                TextField("e.g. My love, I miss you, a little bit", text: $meaning)
+                    .font(.system(size: settings.scaled(20), weight: .semibold))
+                    .padding(14)
+                    .background(Color(.tertiarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+
+            // Quick Gender Selector right up front
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Who is it for?")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+
+                Picker("Gender", selection: $gender) {
+                    ForEach(WordGender.allCases) { option in
+                        Text(option.shortLabel).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+        .padding(18)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    // MARK: - Auto-Complete Action
+    private var autoCompleteButton: some View {
+        VStack(spacing: 8) {
+            Button {
+                runAutoComplete()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "wand.and.stars")
+                        .font(.title3.weight(.bold))
+                    Text("Auto-Complete Flashcard")
+                        .font(.system(size: settings.scaled(17), weight: .bold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(settings.colorTheme.accentColor)
+                .foregroundStyle(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .disabled(!canAutoComplete)
+            .opacity(canAutoComplete ? 1 : 0.45)
+
+            if let autoCompleteStatus {
+                Text(autoCompleteStatus)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+    }
+
+    // MARK: - Live Big-Text Flashcard Preview
+    @ViewBuilder
+    private var livePreviewCard: some View {
+        if canAutoComplete {
+            VStack(spacing: 10) {
+                HStack {
+                    Label(WordCategory.shortLabel(for: resolvedCategory), systemImage: WordCategory.icon(for: resolvedCategory))
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(.white.opacity(0.16))
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+
+                    Spacer()
+
+                    if gender != .neutral {
+                        GenderBadgeView(gender: gender, onDarkCard: true)
+                    }
+                }
+
+                if !arabicScript.isEmpty {
+                    Text(arabicScript)
+                        .font(.system(size: settings.scaled(32), weight: .bold))
+                        .foregroundStyle(.white)
+                        .environment(\.layoutDirection, .rightToLeft)
+                }
+
+                if !franco.isEmpty {
+                    Text(franco)
+                        .font(.system(size: settings.scaled(22), weight: .bold))
+                        .foregroundStyle(.white)
+                }
+
+                if !pronunciation.isEmpty {
+                    Text(pronunciation)
+                        .font(.system(size: settings.scaled(15), weight: .semibold))
+                        .foregroundStyle(settings.colorTheme.highlightGold)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.22))
+                        .clipShape(Capsule())
+                }
+
+                if !meaning.isEmpty {
+                    Text(meaning)
+                        .font(.system(size: settings.scaled(18), weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity)
+            .background(settings.colorTheme.cardGradient)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+    }
+
+    // MARK: - Quick Voice Recorder
+    private var voiceRecorderCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Voice Clip", systemImage: "mic.fill")
+                    .font(.headline)
+                Spacer()
+                if audioManager.isRecording {
+                    Text(String(format: "● %.1fs", audioManager.recordingDuration))
+                        .font(.subheadline.monospacedDigit().weight(.bold))
+                        .foregroundStyle(.red)
+                } else if hasRecordedAudio {
+                    Text("Saved ✓")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AppTheme.oliveSage)
+                }
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    Haptics.tap()
+                    Task {
+                        if audioManager.isRecording {
+                            audioFileName = audioManager.stopRecording()
+                        } else {
+                            audioFileName = await audioManager.startRecording(
+                                for: draftID,
+                                replacing: audioFileName
+                            )
+                        }
+                    }
+                } label: {
+                    Label(
+                        audioManager.isRecording ? "Stop Recording" : (hasRecordedAudio ? "Re-record" : "Tap to Record Her Voice"),
+                        systemImage: audioManager.isRecording ? "stop.fill" : "mic.fill"
+                    )
+                    .font(.subheadline.weight(.bold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(audioManager.isRecording ? .red : settings.colorTheme.accentColor)
+
+                if let fileName = audioFileName, hasRecordedAudio, !audioManager.isRecording {
+                    Button {
+                        audioManager.play(fileName: fileName)
+                    } label: {
+                        Image(systemName: audioManager.isPlaying ? "stop.fill" : "play.fill")
+                            .font(.headline)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 13)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(settings.colorTheme.secondaryAccent)
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    // MARK: - Optional Full Details
+    private var detailsDisclosureSection: some View {
+        DisclosureGroup("Arabic Script, Pronunciation & Category", isExpanded: $showAllDetails) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Pronunciation Guide")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    TextField("e.g. Ha-bib-tee", text: $pronunciation)
+                        .font(.system(size: settings.scaled(17)))
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(Color(.tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Arabic Script")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    TextField("e.g. حبيبتي", text: $arabicScript)
+                        .font(.system(size: settings.scaled(22), weight: .semibold))
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .padding(12)
+                        .background(Color(.tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+
+                Toggle("Use Custom Tag", isOn: $useCustomCategory)
+                    .font(.subheadline)
+
+                if useCustomCategory {
+                    TextField("Tag name (e.g. Slang, Family)", text: $customCategory)
+                        .padding(12)
+                        .background(Color(.tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else {
+                    Picker("Category", selection: $selectedCategory) {
+                        ForEach(WordCategory.allCases) { category in
+                            Label(category.rawValue, systemImage: category.systemImage)
+                                .tag(category.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Notes & Context")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    TextField("Context, pronunciation tips...", text: $notes, axis: .vertical)
+                        .lineLimit(2...5)
+                        .padding(12)
+                        .background(Color(.tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+            }
+            .padding(.top, 10)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var resolvedCategory: String {
+        if useCustomCategory {
+            let cleaned = customCategory.trimmingCharacters(in: .whitespacesAndNewlines)
+            return cleaned.isEmpty ? WordCategory.greetings.rawValue : cleaned
+        }
+        return selectedCategory
+    }
+
+    private func runAutoComplete() {
+        Haptics.success()
+        let suggestion = WordAutoCompleter.complete(soundInput: franco, meaningInput: meaning)
+        withAnimation(.snappy) {
+            if !suggestion.franco.isEmpty { franco = suggestion.franco }
+            if !suggestion.pronunciation.isEmpty { pronunciation = suggestion.pronunciation }
+            if !suggestion.arabicScript.isEmpty { arabicScript = suggestion.arabicScript }
+            if meaning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !suggestion.meaning.isEmpty {
+                meaning = suggestion.meaning
+            }
+            if WordCategory(rawValue: suggestion.category) != nil {
+                useCustomCategory = false
+                selectedCategory = suggestion.category
+            }
+            if gender == .neutral && suggestion.gender != .neutral {
+                gender = suggestion.gender
+            }
+            if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !suggestion.notes.isEmpty {
+                notes = suggestion.notes
+            }
+            autoCompleteStatus = suggestion.isLexiconMatch
+                ? "Matched Egyptian Arabic dictionary! Tap Save or expand details to tweak."
+                : "Generated pronunciation, Arabic script & category! Expand details anytime to fine-tune."
+        }
+    }
+
     private func saveWord() {
         if audioManager.isRecording {
             audioFileName = audioManager.stopRecording()
         }
 
-        let resolvedCategory: String = {
-            if useCustomCategory {
-                let cleaned = customCategory.trimmingCharacters(in: .whitespacesAndNewlines)
-                return cleaned.isEmpty ? WordCategory.greetings.rawValue : cleaned
+        // Auto-fill pronunciation & Arabic script gently if the user didn't tap Auto-Complete
+        if pronunciation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && arabicScript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let auto = WordAutoCompleter.complete(soundInput: franco, meaningInput: meaning)
+            pronunciation = auto.pronunciation
+            arabicScript = auto.arabicScript
+            if gender == .neutral && auto.gender != .neutral {
+                gender = auto.gender
             }
-            return selectedCategory
-        }()
+            if !useCustomCategory && wordToEdit == nil && selectedCategory == WordCategory.greetings.rawValue {
+                selectedCategory = auto.category
+            }
+        }
 
         let trimmedFranco = franco.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedPronunciation = pronunciation.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -183,6 +458,7 @@ struct WordEditorSheet: View {
             wordToEdit.meaning = trimmedMeaning
             wordToEdit.notes = trimmedNotes
             wordToEdit.category = resolvedCategory
+            wordToEdit.gender = gender
             wordToEdit.audioFileName = audioFileName
         } else {
             let newWord = VocabWord(
@@ -193,12 +469,14 @@ struct WordEditorSheet: View {
                 meaning: trimmedMeaning,
                 notes: trimmedNotes,
                 category: resolvedCategory,
+                gender: gender,
                 audioFileName: audioFileName
             )
             modelContext.insert(newWord)
         }
 
         try? modelContext.save()
+        Haptics.success()
         WidgetCenter.shared.reloadAllTimelines()
         dismiss()
     }
