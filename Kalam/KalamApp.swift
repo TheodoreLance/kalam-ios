@@ -70,10 +70,18 @@ struct KalamApp: App {
                 }
                 #if DEBUG
                 let args = ProcessInfo.processInfo.arguments
+                if args.contains("-kalam-purple-dark") {
+                    settings.appearanceMode = .dark
+                    settings.colorTheme = .alexandriaTwilight
+                }
                 if let idx = args.firstIndex(of: "-kalam-screen"), idx + 1 < args.count {
                     switch args[idx + 1] {
                     case "practice":
                         deepLinkedTab = 1
+                    case "cards":
+                        deepLinkedTab = 2
+                    case "settings":
+                        deepLinkedTab = 3
                     case "quick-add":
                         quickAddSheetPresented = true
                     case "app-lock":
