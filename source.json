@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "2.2.1",
+          "buildVersion": "19",
+          "date": "2026-12-01T16:24:25Z",
+          "localizedDescription": "Kalam v2.2.1: Added native Gemini Live API WebSocket client (gemini-3.8-live / gemini-3-flash-live) for Unlimited RPM Egyptian Arabic spell-checking and authentic Cairene Egyptian Arabic Neural TTS with automatic offline WAV caching.",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v2.2.1/Kalam.ipa",
+          "size": 3314952,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "2.2.0",
           "buildVersion": "18",
           "date": "2026-12-01T16:15:28Z",

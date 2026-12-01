@@ -105,10 +105,17 @@ enum GeminiDictionaryService {
         let summary: String?
     }
 
-    /// Tests whether a Gemini API key is valid with a tiny prompt.
+    /// Tests whether a Gemini API key is valid — tries Gemini Live API (Unlimited RPM) first, then REST.
     static func testConnection(apiKey: String) async -> (ok: Bool, message: String) {
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (false, "Paste your Google AI Studio API key first.") }
+
+        if let liveReply = await GeminiLiveWebSocketClient.generateText(
+            prompt: "Reply with OK",
+            apiKey: trimmed
+        ), !liveReply.isEmpty {
+            return (true, "Connected to Gemini Live (Unlimited RPM)! Egyptian Arabic AI & Neural Voice are active.")
+        }
 
         guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(modelName):generateContent?key=\(trimmed)") else {
             return (false, "Invalid API key format.")
@@ -212,31 +219,45 @@ enum GeminiDictionaryService {
         }
         """
 
-        let body: [String: Any] = [
-            "contents": [["parts": [["text": prompt]]]],
-            "generationConfig": [
-                "temperature": 0.2,
-                "responseMimeType": "application/json"
-            ]
-        ]
+        // 1. Try Gemini Live API (Unlimited RPM) first
+        var rawText: String? = await GeminiLiveWebSocketClient.generateText(prompt: prompt, apiKey: apiKey)
 
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.timeoutInterval = 18
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        // 2. Fallback to standard REST if Live API didn't return text
+        if rawText == nil {
+            let body: [String: Any] = [
+                "contents": [["parts": [["text": prompt]]]],
+                "generationConfig": [
+                    "temperature": 0.2,
+                    "responseMimeType": "application/json"
+                ]
+            ]
+
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.timeoutInterval = 18
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+            if let (data, response) = try? await URLSession.shared.data(for: req),
+               (response as? HTTPURLResponse)?.statusCode == 200,
+               let envelope = try? JSONDecoder().decode(GenerateContentResponse.self, from: data) {
+                rawText = envelope.candidates?.first?.content?.parts?.first?.text
+            }
+        }
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: req)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            let envelope = try JSONDecoder().decode(GenerateContentResponse.self, from: data)
-            guard var text = envelope.candidates?.first?.content?.parts?.first?.text else { return nil }
+            guard var text = rawText else { return nil }
 
             // Strip markdown fences if any
             text = text
                 .replacingOccurrences(of: "```json", with: "")
                 .replacingOccurrences(of: "```", with: "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
+
+            // Extract JSON object if wrapped with extra prose
+            if let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}") {
+                text = String(text[start...end])
+            }
 
             guard let jsonData = text.data(using: .utf8) else { return nil }
             let payload = try JSONDecoder().decode(GeminiPayloadDTO.self, from: jsonData)
@@ -299,5 +320,178 @@ enum GeminiDictionaryService {
             notes: dto.notes ?? "",
             matchedKnownPhrase: true
         )
+    }
+}
+
+// MARK: - Gemini Live API WebSocket Client (Unlimited RPM)
+
+/// Lightweight native `URLSessionWebSocketTask` client for Google's Gemini Multimodal Live API
+/// (`BidiGenerateContent`), supporting Unlimited-RPM text and native 24kHz PCM Egyptian Arabic audio.
+enum GeminiLiveWebSocketClient {
+    private static let textModels = [
+        "models/gemini-3.8-live",
+        "models/gemini-3-flash-live"
+    ]
+
+    private static let audioModels = [
+        "models/gemini-3.8-live",
+        "models/gemini-3-flash-live",
+        "models/gemini-2.5-flash-native-audio-dialog"
+    ]
+
+    static func generateText(prompt: String, apiKey: String) async -> String? {
+        for model in textModels {
+            if let text = await runTurn(
+                model: model,
+                prompt: prompt,
+                responseModalities: ["TEXT"],
+                voiceName: nil,
+                apiKey: apiKey
+            )?.text, !text.isEmpty {
+                return text
+            }
+        }
+        return nil
+    }
+
+    static func generateAudioPCM(prompt: String, voiceName: String, apiKey: String) async -> Data? {
+        for model in audioModels {
+            if let pcm = await runTurn(
+                model: model,
+                prompt: prompt,
+                responseModalities: ["AUDIO"],
+                voiceName: voiceName,
+                apiKey: apiKey
+            )?.audioPCM, !pcm.isEmpty {
+                return pcm
+            }
+        }
+        return nil
+    }
+
+    private struct LiveTurnResult {
+        let text: String
+        let audioPCM: Data
+    }
+
+    private static func runTurn(
+        model: String,
+        prompt: String,
+        responseModalities: [String],
+        voiceName: String?,
+        apiKey: String
+    ) async -> LiveTurnResult? {
+        guard var comps = URLComponents(string: "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent") else {
+            return nil
+        }
+        comps.queryItems = [URLQueryItem(name: "key", value: apiKey)]
+        guard let url = comps.url else { return nil }
+
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 14
+        config.timeoutIntervalForResource = 18
+        let session = URLSession(configuration: config)
+        let ws = session.webSocketTask(with: url)
+        ws.resume()
+
+        defer {
+            ws.cancel(with: .normalClosure, reason: nil)
+            session.invalidateAndCancel()
+        }
+
+        // 1. Send initial setup frame
+        var genConfig: [String: Any] = ["responseModalities": responseModalities]
+        if let voiceName, responseModalities.contains("AUDIO") {
+            genConfig["speechConfig"] = [
+                "voiceConfig": [
+                    "prebuiltVoiceConfig": ["voiceName": voiceName]
+                ]
+            ]
+        }
+        let setupPayload: [String: Any] = [
+            "setup": [
+                "model": model,
+                "generationConfig": genConfig
+            ]
+        ]
+
+        guard let setupData = try? JSONSerialization.data(withJSONObject: setupPayload),
+              let setupString = String(data: setupData, encoding: .utf8) else {
+            return nil
+        }
+
+        do {
+            try await ws.send(.string(setupString))
+
+            // 2. Wait for setupComplete
+            let setupReply = try await ws.receive()
+            guard let setupJSON = decodeJSON(from: setupReply),
+                  setupJSON["setupComplete"] != nil else {
+                return nil
+            }
+
+            // 3. Send clientContent turn
+            let turnPayload: [String: Any] = [
+                "clientContent": [
+                    "turns": [
+                        [
+                            "role": "user",
+                            "parts": [["text": prompt]]
+                        ]
+                    ],
+                    "turnComplete": true
+                ]
+            ]
+            guard let turnData = try? JSONSerialization.data(withJSONObject: turnPayload),
+                  let turnString = String(data: turnData, encoding: .utf8) else {
+                return nil
+            }
+            try await ws.send(.string(turnString))
+
+            // 4. Stream serverContent frames until turnComplete
+            var collectedText = ""
+            var collectedPCM = Data()
+
+            for _ in 0..<240 {
+                let message = try await ws.receive()
+                guard let json = decodeJSON(from: message) else { continue }
+                if let serverContent = json["serverContent"] as? [String: Any] {
+                    if let modelTurn = serverContent["modelTurn"] as? [String: Any],
+                       let parts = modelTurn["parts"] as? [[String: Any]] {
+                        for part in parts {
+                            if let text = part["text"] as? String {
+                                collectedText += text
+                            }
+                            if let inlineData = part["inlineData"] as? [String: Any],
+                               let base64 = inlineData["data"] as? String,
+                               let chunk = Data(base64Encoded: base64) {
+                                collectedPCM.append(chunk)
+                            }
+                        }
+                    }
+                    if (serverContent["turnComplete"] as? Bool) == true {
+                        break
+                    }
+                }
+            }
+
+            if collectedText.isEmpty && collectedPCM.isEmpty {
+                return nil
+            }
+            return LiveTurnResult(text: collectedText, audioPCM: collectedPCM)
+        } catch {
+            return nil
+        }
+    }
+
+    private static func decodeJSON(from message: URLSessionWebSocketTask.Message) -> [String: Any]? {
+        let data: Data?
+        switch message {
+        case .string(let str): data = str.data(using: .utf8)
+        case .data(let d): data = d
+        @unknown default: data = nil
+        }
+        guard let data else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 }

@@ -10,8 +10,8 @@ settings:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     APP_GROUP_ID: group.com.kalam.arabicvault
-    MARKETING_VERSION: "2.2.0"
-    CURRENT_PROJECT_VERSION: "18"
+    MARKETING_VERSION: "2.2.1"
+    CURRENT_PROJECT_VERSION: "19"
 
 targets:
   Kalam:

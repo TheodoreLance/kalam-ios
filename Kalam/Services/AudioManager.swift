@@ -231,6 +231,15 @@ final class AudioManager: NSObject {
         Phrase: \(arabicText) (\(francoHint))
         """
 
+        // 1. Try Gemini Live API (Unlimited RPM) first for native Egyptian Arabic audio
+        if let livePCM = await GeminiLiveWebSocketClient.generateAudioPCM(
+            prompt: prompt,
+            voiceName: voiceName,
+            apiKey: apiKey
+        ), !livePCM.isEmpty {
+            return wrapPCMAsWAV(pcmData: livePCM, sampleRate: 24_000, channels: 1, bitsPerSample: 16)
+        }
+
         let body: [String: Any] = [
             "contents": [
                 [
