@@ -114,6 +114,22 @@ final class AppSettings {
         }
     }
 
+    var masteryDecayDays: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(masteryDecayDays, forKey: ThemeStore.masteryDecayDaysKey)
+        }
+    }
+
+    /// Daily Quiz Hearts (max 3). Missing daily goal loses 1 Heart; hitting 0 loses 1 random collected Animal Card.
+    var dailyHearts: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(dailyHearts, forKey: ThemeStore.dailyHeartsKey)
+        }
+    }
+
+    /// Transient alert message if the user lost a Heart or an Animal Card after missing daily quizzes.
+    var lostCardBanner: String?
+
     // MARK: - Egyptian Animal Mystery Packs & Collection
 
     var animalCollection: [String: OwnedAnimalCardState] {
@@ -314,11 +330,11 @@ final class AppSettings {
 
     var learnerTitle: String {
         switch max(longestStreak, totalXP / 35) {
-        case 30...: return "Egyptian Legend 👑"
-        case 14...: return "Cairo Local 🌟"
-        case 7...: return "7abibi Pro 🔥"
-        case 3...: return "Rising Speaker ✨"
-        default: return "Yalla Beginner 🇪🇬"
+        case 30...: return "Egyptian Legend"
+        case 14...: return "Cairo Local"
+        case 7...: return "7abibi Pro"
+        case 3...: return "Rising Speaker"
+        default: return "Yalla Beginner"
         }
     }
 
@@ -341,6 +357,8 @@ final class AppSettings {
         self.quizSprintMode = QuizSprintMode(rawValue: d.string(forKey: ThemeStore.quizSprintModeKey) ?? "") ?? .mixAll
         self.quizTimerSeconds = d.object(forKey: ThemeStore.quizTimerSecondsKey) == nil ? 60 : max(20, d.integer(forKey: ThemeStore.quizTimerSecondsKey))
         self.geminiEnabled = d.object(forKey: ThemeStore.geminiEnabledKey) == nil ? true : d.bool(forKey: ThemeStore.geminiEnabledKey)
+        self.masteryDecayDays = d.object(forKey: ThemeStore.masteryDecayDaysKey) == nil ? 14 : max(3, d.integer(forKey: ThemeStore.masteryDecayDaysKey))
+        self.dailyHearts = d.object(forKey: ThemeStore.dailyHeartsKey) == nil ? 3 : max(1, min(3, d.integer(forKey: ThemeStore.dailyHeartsKey)))
         self.animalCollection = AnimalCardStore.loadCollection()
         self.equippedMascotID = d.string(forKey: AnimalCardStore.equippedMascotKey)
         self.packsOpenedCount = d.integer(forKey: AnimalCardStore.packsOpenedKey)
@@ -379,31 +397,77 @@ final class AppSettings {
         baseSize * textScale.multiplier
     }
 
-    /// Resets daily review counter on a new calendar day and checks if a streak lapsed (consuming a freeze if available).
+    /// Resets daily review counter on a new calendar day, checks missed-day Hearts penalty
+    /// (losing a random collected Animal Card at 0 Hearts), and checks streak rollover.
     func refreshDayBoundaryIfNeeded() {
         let today = Self.dayString(for: Date())
+        let yesterday = Self.dayString(for: Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date())
+
         if todayReviewsDayString != today {
             todayReviewsDayString = today
             todayReviewsCount = 0
         }
 
+        // Daily Hearts check: once per new calendar day, if yesterday's daily goal was missed, deduct 1 Heart
+        let lastHeartCheck = AppGroup.sharedDefaults.string(forKey: ThemeStore.lastHeartCheckDayKey) ?? ""
+        if lastHeartCheck.isEmpty {
+            AppGroup.sharedDefaults.set(today, forKey: ThemeStore.lastHeartCheckDayKey)
+        } else if lastHeartCheck != today {
+            AppGroup.sharedDefaults.set(today, forKey: ThemeStore.lastHeartCheckDayKey)
+            let completedYesterday = (lastCompletedDayString == yesterday)
+            if !completedYesterday && !lastCompletedDayString.isEmpty {
+                deductDailyHeartForMissedQuizzes()
+            }
+        }
+
         guard currentStreak > 0, !lastCompletedDayString.isEmpty else { return }
         if lastCompletedDayString == today { return }
-
-        let yesterday = Self.dayString(for: Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date())
-        if lastCompletedDayString == yesterday {
-            return
-        }
+        if lastCompletedDayString == yesterday { return }
 
         let twoDaysAgo = Self.dayString(for: Calendar.current.date(byAdding: .day, value: -2, to: Date()) ?? Date())
         if lastCompletedDayString == twoDaysAgo && streakFreezeCount > 0 {
-            // Auto-use 1 Streak Freeze to save a single missed day!
             streakFreezeCount -= 1
             lastCompletedDayString = yesterday
-            latestPrizeBanner = "🧊 Streak Freeze saved your \(currentStreak)-day streak!"
+            latestPrizeBanner = "Streak Freeze saved your \(currentStreak)-day streak."
         } else {
             currentStreak = 0
         }
+    }
+
+    private func deductDailyHeartForMissedQuizzes() {
+        dailyHearts -= 1
+        if dailyHearts <= 0 {
+            dailyHearts = 3
+            if let lostCard = removeRandomOwnedAnimalCard() {
+                lostCardBanner = "You ran out of Daily Hearts and lost your \(lostCard.franco) (\(lostCard.englishName)) card. Hearts reset to 3."
+            } else {
+                lostCardBanner = "You ran out of Daily Hearts for missing yesterday's quizzes. Complete today's goal to protect future cards."
+            }
+        } else {
+            lostCardBanner = "Missed yesterday's daily goal: -1 Heart (\(dailyHearts)/3 left). Reaching 0 Hearts loses an Animal Card."
+        }
+    }
+
+    private func removeRandomOwnedAnimalCard() -> AnimalCard? {
+        let ownedIDs = animalCollection.filter { $0.value.count > 0 }.map(\.key)
+        guard let victimID = ownedIDs.randomElement(),
+              let card = AnimalCardCatalog.all.first(where: { $0.id == victimID }),
+              var state = animalCollection[victimID] else {
+            return nil
+        }
+
+        state.count = max(0, state.count - 1)
+        if state.count == 0 {
+            state.hasFoil = false
+            state.foilCount = 0
+            animalCollection.removeValue(forKey: victimID)
+            if equippedMascotID == victimID {
+                equippedMascotID = nil
+            }
+        } else {
+            animalCollection[victimID] = state
+        }
+        return card
     }
 
     /// Call whenever the user reviews a flashcard, practices a dialogue, or adds a word.
@@ -428,6 +492,9 @@ final class AppSettings {
                 longestStreak = currentStreak
             }
             totalXP += 50 // Daily streak bonus XP
+            if dailyHearts < 3 {
+                dailyHearts += 1
+            }
             if currentStreak % 7 == 0 {
                 streakFreezeCount = min(3, streakFreezeCount + 1)
             }
@@ -443,13 +510,13 @@ final class AppSettings {
         }
 
         if let icon = newIcons.first {
-            latestPrizeBanner = "🎁 Unlocked App Icon: \(icon.displayName)! Check Customize & Stats."
+            latestPrizeBanner = "Unlocked App Icon: \(icon.displayName). Equip it in Settings."
             Haptics.success()
         } else if let theme = newThemes.first {
-            latestPrizeBanner = "🎨 Unlocked Theme: \(theme.displayName)! Check Customize & Stats."
+            latestPrizeBanner = "Unlocked Theme: \(theme.displayName). Equip it in Settings."
             Haptics.success()
         } else if goalJustCompleted {
-            latestPrizeBanner = "🔥 \(currentStreak)-Day Streak! +50 Bonus XP earned."
+            latestPrizeBanner = "\(currentStreak)-Day Streak! +50 Bonus XP earned."
             Haptics.success()
         }
 

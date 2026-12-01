@@ -24,7 +24,7 @@ struct StreakWidgetEntry: TimelineEntry {
     let totalXP: Int
     let freezes: Int
     let goalMetToday: Bool
-    let mascotEmoji: String?
+    let mascotName: String?
     let theme: KalamColorTheme
 
     var progress: Double {
@@ -48,7 +48,7 @@ struct StreakWidgetProvider: TimelineProvider {
             totalXP: 240,
             freezes: 1,
             goalMetToday: false,
-            mascotEmoji: "🐱",
+            mascotName: "2otta",
             theme: ThemeStore.currentTheme
         )
     }
@@ -81,7 +81,7 @@ struct StreakWidgetProvider: TimelineProvider {
             totalXP: d.integer(forKey: ThemeStore.totalXPKey),
             freezes: d.object(forKey: ThemeStore.streakFreezeCountKey) == nil ? 1 : d.integer(forKey: ThemeStore.streakFreezeCountKey),
             goalMetToday: lastDoneDay == todayStr,
-            mascotEmoji: AnimalCardStore.equippedMascot?.emojiFallback,
+            mascotName: AnimalCardStore.equippedMascot?.franco,
             theme: ThemeStore.currentTheme
         )
     }
@@ -145,9 +145,14 @@ struct KalamStreakWidgetView: View {
                         .foregroundStyle(.white.opacity(0.75))
                 }
                 Spacer()
-                if let mascot = entry.mascotEmoji {
+                if let mascot = entry.mascotName {
                     Text(mascot)
-                        .font(.system(size: 16))
+                        .font(.system(size: 9, weight: .bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.white.opacity(0.16))
+                        .foregroundStyle(entry.theme.highlightGold)
+                        .clipShape(Capsule())
                 }
                 if entry.goalMetToday {
                     Image(systemName: "checkmark.seal.fill")
@@ -228,7 +233,7 @@ struct KalamStreakWidgetView: View {
                         .foregroundStyle(entry.theme.highlightGold)
                     Text("•")
                         .foregroundStyle(.white.opacity(0.4))
-                    Text("Best \(entry.longestStreak)d • 🧊\(entry.freezes)")
+                    Label("Best \(entry.longestStreak)d", systemImage: "trophy.fill")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.8))
                 }

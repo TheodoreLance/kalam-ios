@@ -104,7 +104,7 @@ enum DialogueSeedData {
                 lines: [
                     DialogueLine(
                         speaker: "You",
-                        franco: "Tewsali bel salama 😚",
+                        franco: "Tewsali bel salama",
                         pronunciation: "tow-SAH-lee bes-sah-LAH-mah",
                         arabicScript: "توصلي بالسلامة",
                         meaning: "Arrive safely (to her)"

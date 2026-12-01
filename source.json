@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "2.1.0",
+          "buildVersion": "16",
+          "date": "2026-12-01T02:22:45Z",
+          "localizedDescription": "Kalam v2.1.0: Fixed collected Animal Card viewing, solid-black silhouettes for unowned cards, equal front/back card flip height, smooth non-sticky flashcards, new dedicated Cards & XP tab (Dialogues removed), Learning filter for seen words only, 3x Know It to Mastered progression with automatic Mastery Decay, Daily Quiz Hearts with card-loss stakes, clean grouped Settings sub-pages, and full no-emoji UI cleanup.",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v2.1.0/Kalam.ipa",
+          "size": 2655160,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "2.0.1",
           "buildVersion": "15",
           "date": "2026-11-30T23:05:06Z",

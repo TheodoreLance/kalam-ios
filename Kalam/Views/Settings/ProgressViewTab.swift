@@ -2,25 +2,451 @@ import SwiftData
 import SwiftUI
 import WidgetKit
 
+// MARK: - Root Settings Hub
+
 struct ProgressViewTab: View {
-    @Environment(\.modelContext) private var modelContext
     @Environment(AppSettings.self) private var settings
     @Query private var words: [VocabWord]
 
     @Binding var activeAppLockTarget: AppLockTarget?
 
+    private var masteredCount: Int {
+        words.filter(\.isMastered).count
+    }
+
+    private var seenLearningCount: Int {
+        words.filter { !$0.isMastered && $0.timesReviewed > 0 }.count
+    }
+
+    private var masteryPercent: Double {
+        guard !words.isEmpty else { return 0 }
+        return Double(masteredCount) / Double(words.count)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                // Compact Summary Card
+                Section {
+                    VStack(spacing: 14) {
+                        HStack(alignment: .center) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "flame.fill")
+                                    .font(.system(size: 32))
+                                    .foregroundStyle(settings.currentStreak > 0 ? Color.orange : Color.white.opacity(0.45))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(settings.currentStreak)-Day Streak")
+                                        .font(.title3.weight(.bold))
+                                        .foregroundStyle(.white)
+                                    Text(settings.learnerTitle)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(settings.colorTheme.highlightGold)
+                                }
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 4) {
+                                HStack(spacing: 4) {
+                                    ForEach(0..<3, id: \.self) { index in
+                                        Image(systemName: index < settings.dailyHearts ? "heart.fill" : "heart")
+                                            .font(.caption)
+                                            .foregroundStyle(index < settings.dailyHearts ? Color(red: 1.0, green: 0.42, blue: 0.42) : .white.opacity(0.32))
+                                    }
+                                }
+                                Text("\(masteredCount)/\(words.count) mastered")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.84))
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(
+                                    settings.isGoalMetToday
+                                        ? "Today's Goal Complete"
+                                        : "Today's Goal: \(settings.todayReviewsCount) / \(settings.dailyStreakGoal)"
+                                )
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.92))
+                                Spacer()
+                                Text("\(Int(settings.dailyGoalProgress * 100))%")
+                                    .font(.caption.monospacedDigit().weight(.bold))
+                                    .foregroundStyle(settings.colorTheme.highlightGold)
+                            }
+                            ProgressView(value: settings.dailyGoalProgress)
+                                .tint(settings.isGoalMetToday ? AppTheme.oliveSage : Color.orange)
+                                .scaleEffect(y: 1.25)
+                        }
+
+                        HStack(spacing: 10) {
+                            SummaryMetric(title: "Mastery", value: "\(Int(masteryPercent * 100))%")
+                            SummaryMetric(title: "Learning", value: "\(seenLearningCount)")
+                            SummaryMetric(title: "Freezes", value: "\(settings.streakFreezeCount)")
+                        }
+                    }
+                    .padding(18)
+                    .background(settings.colorTheme.cardGradient)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 6, trailing: 16))
+                    .listRowBackground(Color.clear)
+                }
+
+                // Group 1: Personalize & Study
+                Section("Personalize & Study") {
+                    NavigationLink {
+                        AppearanceSettingsView()
+                    } label: {
+                        SettingsRowLabel(
+                            title: "Appearance & Icons",
+                            subtitle: "\(settings.colorTheme.displayName) • \(settings.appearanceMode.displayName) • \(settings.selectedAppIcon.displayName)",
+                            icon: "paintbrush.fill",
+                            tint: settings.colorTheme.accentColor
+                        )
+                    }
+
+                    NavigationLink {
+                        StudySettingsView()
+                    } label: {
+                        SettingsRowLabel(
+                            title: "Study & Quizzes",
+                            subtitle: "\(settings.quizSprintMode.displayName) • Decay after \(settings.masteryDecayDays)d",
+                            icon: "rectangle.portrait.on.rectangle.portrait.fill",
+                            tint: AppTheme.oliveSage
+                        )
+                    }
+                }
+
+                // Group 2: Habits & Focus
+                Section("Habits & Focus") {
+                    NavigationLink {
+                        NotificationsSettingsView()
+                    } label: {
+                        SettingsRowLabel(
+                            title: "Streaks & Notifications",
+                            subtitle: "Goal \(settings.dailyStreakGoal)/day • \(settings.dailyQuizEnabled ? "\(settings.dailyQuizPerDay)x quizzes/day" : "Quizzes off")",
+                            icon: "bell.badge.fill",
+                            tint: .orange
+                        )
+                    }
+
+                    NavigationLink {
+                        AppLockSettingsView(activeAppLockTarget: $activeAppLockTarget)
+                    } label: {
+                        let activeCount = settings.lockedApps.filter(\.isEnabled).count
+                        SettingsRowLabel(
+                            title: "App Lock & Focus",
+                            subtitle: settings.appLockEnabled
+                                ? "\(activeCount) apps • \(settings.appLockQuestionsCount) words -> \(settings.appLockUnlockMinutes)m"
+                                : "Off — tap to configure",
+                            icon: "lock.shield.fill",
+                            tint: .indigo
+                        )
+                    }
+                }
+
+                // Group 3: Tools & Data
+                Section("Tools & Data") {
+                    NavigationLink {
+                        AIDictionarySettingsView()
+                    } label: {
+                        SettingsRowLabel(
+                            title: "AI & Dictionary",
+                            subtitle: KeychainHelper.hasGeminiAPIKey && settings.geminiEnabled
+                                ? "Gemini AI connected • Spell-Check & 2-3-7"
+                                : "Offline dictionary • Spell-Check & 2-3-7",
+                            icon: "sparkles",
+                            tint: .purple
+                        )
+                    }
+
+                    NavigationLink {
+                        DataSettingsView()
+                    } label: {
+                        SettingsRowLabel(
+                            title: "Data & Widgets",
+                            subtitle: "\(words.count) words • Category stats & JSON backup",
+                            icon: "externaldrive.fill",
+                            tint: .teal
+                        )
+                    }
+                }
+            }
+            .navigationTitle("Settings")
+        }
+    }
+}
+
+private struct SettingsRowLabel: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(tint)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.body.weight(.semibold))
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+// MARK: - 1. Appearance & Icons
+
+struct AppearanceSettingsView: View {
+    @Environment(AppSettings.self) private var settings
     @State private var statusBanner: String?
-    @State private var exportText: String?
-    @State private var showingExportSheet = false
-    @State private var showingCheatSheet = false
-    @State private var showingSpellCheckSheet = false
+
+    var body: some View {
+        @Bindable var bindableSettings = settings
+
+        List {
+            Section("Color Theme") {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(KalamColorTheme.allCases) { theme in
+                            let unlocked = theme.isUnlocked(longestStreak: settings.longestStreak, totalXP: settings.totalXP)
+                            let selected = settings.colorTheme == theme
+                            Button {
+                                Haptics.tap()
+                                if unlocked {
+                                    settings.colorTheme = theme
+                                    statusBanner = nil
+                                } else {
+                                    statusBanner = "\(theme.displayName) unlocks at \(theme.unlockDescription)."
+                                }
+                            } label: {
+                                VStack(spacing: 6) {
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .fill(theme.cardGradient)
+                                        .frame(width: 72, height: 48)
+                                        .opacity(unlocked ? 1 : 0.48)
+                                        .overlay {
+                                            if !unlocked {
+                                                Image(systemName: "lock.fill")
+                                                    .font(.caption.weight(.bold))
+                                                    .foregroundStyle(.white)
+                                                    .shadow(color: .black.opacity(0.6), radius: 3)
+                                            }
+                                        }
+                                        .overlay(alignment: .bottomTrailing) {
+                                            if unlocked {
+                                                Circle()
+                                                    .fill(theme.accentColor)
+                                                    .frame(width: 18, height: 18)
+                                                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                                                    .padding(5)
+                                            }
+                                        }
+                                        .overlay {
+                                            if selected {
+                                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                    .stroke(theme.accentColor, lineWidth: 3)
+                                            }
+                                        }
+
+                                    Text(theme.displayName)
+                                        .font(.caption2.weight(selected ? .bold : .medium))
+                                        .foregroundStyle(selected ? .primary : .secondary)
+                                        .lineLimit(1)
+
+                                    if !unlocked {
+                                        Text(theme.unlockDescription)
+                                            .font(.system(size: 8.5, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .frame(width: 84)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+
+                Picker("Appearance", selection: $bindableSettings.appearanceMode) {
+                    ForEach(AppAppearanceMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Picker("Text Size", selection: $bindableSettings.textScale) {
+                    ForEach(TextScalePreference.allCases) { scale in
+                        Text(scale.displayName).tag(scale)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) {
+                        ForEach(KalamAppIcon.allCases) { icon in
+                            let unlocked = icon.isUnlocked(longestStreak: settings.longestStreak, totalXP: settings.totalXP)
+                            let selected = settings.selectedAppIcon == icon
+
+                            Button {
+                                Haptics.tap()
+                                settings.applyAppIcon(icon) { error in
+                                    if let error {
+                                        statusBanner = error
+                                    } else {
+                                        statusBanner = "App icon switched to \(icon.displayName)."
+                                    }
+                                }
+                            } label: {
+                                VStack(spacing: 6) {
+                                    ZStack {
+                                        Image(icon.previewImageName)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 64, height: 64)
+                                            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                            .opacity(unlocked ? 1 : 0.42)
+                                            .overlay {
+                                                if selected {
+                                                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                                        .stroke(settings.colorTheme.accentColor, lineWidth: 3)
+                                                }
+                                            }
+
+                                        if !unlocked {
+                                            Image(systemName: "lock.fill")
+                                                .font(.title3.weight(.bold))
+                                                .foregroundStyle(.white)
+                                                .shadow(color: .black.opacity(0.6), radius: 4)
+                                        } else if selected {
+                                            VStack {
+                                                Spacer()
+                                                HStack {
+                                                    Spacer()
+                                                    Image(systemName: "checkmark.circle.fill")
+                                                        .font(.caption)
+                                                        .foregroundStyle(.white, settings.colorTheme.accentColor)
+                                                        .padding(3)
+                                                }
+                                            }
+                                            .frame(width: 64, height: 64)
+                                        }
+                                    }
+
+                                    Text(icon.displayName)
+                                        .font(.caption2.weight(selected ? .bold : .semibold))
+                                        .foregroundStyle(unlocked ? .primary : .secondary)
+                                        .lineLimit(1)
+
+                                    Text(unlocked ? (selected ? "Equipped" : "Unlocked") : icon.unlockDescription)
+                                        .font(.system(size: 9, weight: .medium))
+                                        .foregroundStyle(unlocked ? AppTheme.oliveSage : .secondary)
+                                        .multilineTextAlignment(.center)
+                                        .lineLimit(2)
+                                }
+                                .frame(width: 82)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+            } header: {
+                Text("Custom App Icons")
+            } footer: {
+                Text("Keep up your streak or earn XP from flashcards and quizzes to unlock custom Home Screen icons and themes.")
+            }
+
+            if let statusBanner {
+                Section {
+                    Text(statusBanner)
+                        .font(.footnote)
+                        .foregroundStyle(settings.colorTheme.accentColor)
+                }
+            }
+        }
+        .navigationTitle("Appearance & Icons")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - 2. Study & Quizzes
+
+struct StudySettingsView: View {
+    @Environment(AppSettings.self) private var settings
+
+    private let quizTimerOptions = [30, 45, 60, 90]
+    private let decayDayOptions = [7, 14, 30]
+
+    var body: some View {
+        @Bindable var bindableSettings = settings
+
+        List {
+            Section {
+                Picker("Mastery Decay Window", selection: $bindableSettings.masteryDecayDays) {
+                    ForEach(decayDayOptions, id: \.self) { days in
+                        Text("\(days) days").tag(days)
+                    }
+                }
+            } header: {
+                Text("Mastery & Retention")
+            } footer: {
+                Text("Tap Know It or answer right in a quiz 3 times in a row to Master a word. If a Mastered word goes unreviewed for \(settings.masteryDecayDays) days, it automatically moves back to Learning for review.")
+            }
+
+            Section("5-Word Quiz Sprint") {
+                Picker("Quiz Mode", selection: $bindableSettings.quizSprintMode) {
+                    ForEach(QuizSprintMode.allCases) { mode in
+                        Label(mode.displayName, systemImage: mode.systemImage).tag(mode)
+                    }
+                }
+
+                Picker("Quiz Timer", selection: $bindableSettings.quizTimerSeconds) {
+                    ForEach(quizTimerOptions, id: \.self) { secs in
+                        Text("\(secs) seconds").tag(secs)
+                    }
+                }
+            }
+
+            Section("Flashcards & Haptics") {
+                Toggle("Show Arabic Script on Card Front", isOn: $bindableSettings.showArabicOnFront)
+                Toggle("Show Pronunciation on Card Front", isOn: $bindableSettings.showPronunciationOnFront)
+                Toggle("Haptic Feedback on Swipes & Taps", isOn: $bindableSettings.hapticsEnabled)
+            }
+
+            Section("Widgets") {
+                Toggle("Show Arabic Script on Widgets", isOn: $bindableSettings.widgetShowArabic)
+                Toggle("Show Pronunciation on Widgets", isOn: $bindableSettings.widgetShowPronunciation)
+            }
+        }
+        .navigationTitle("Study & Quizzes")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - 3. Streaks & Notifications
+
+struct NotificationsSettingsView: View {
+    @Environment(AppSettings.self) private var settings
+    @Query private var words: [VocabWord]
+
     @State private var queuedNotificationCount = 0
-    @State private var geminiKeyInput = KeychainHelper.loadGeminiAPIKey()
-    @State private var isTestingGemini = false
+    @State private var statusBanner: String?
 
     private let frequencyOptions = [1, 2, 3, 4, 6, 8, 12]
     private let dailyGoalOptions = [3, 5, 10, 15, 20]
-    private let quizTimerOptions = [30, 45, 60, 90]
 
     private var streakReminderTimeBinding: Binding<Date> {
         Binding(
@@ -37,23 +463,6 @@ struct ProgressViewTab: View {
                 rescheduleStreakReminder()
             }
         )
-    }
-
-    private var masteredCount: Int {
-        words.filter(\.isMastered).count
-    }
-
-    private var audioCount: Int {
-        words.filter(\.hasAudio).count
-    }
-
-    private var totalReviews: Int {
-        words.reduce(0) { $0 + $1.timesReviewed }
-    }
-
-    private var masteryPercent: Double {
-        guard !words.isEmpty else { return 0 }
-        return Double(masteredCount) / Double(words.count)
     }
 
     private var quizStartTimeBinding: Binding<Date> {
@@ -93,651 +502,152 @@ struct ProgressViewTab: View {
     var body: some View {
         @Bindable var bindableSettings = settings
 
-        NavigationStack {
-            List {
-                // MARK: - Daily Streak & Prizes Hero
-                Section {
-                    VStack(spacing: 14) {
-                        HStack(alignment: .center) {
-                            HStack(spacing: 10) {
-                                Image(systemName: "flame.fill")
-                                    .font(.system(size: 34))
-                                    .foregroundStyle(settings.currentStreak > 0 ? Color.orange : Color.white.opacity(0.45))
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(settings.currentStreak)-Day Streak")
-                                        .font(.title3.weight(.bold))
-                                        .foregroundStyle(.white)
-                                    Text(settings.learnerTitle)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(settings.colorTheme.highlightGold)
-                                }
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text("\(settings.totalXP) XP")
-                                    .font(.headline.weight(.bold))
-                                    .foregroundStyle(.white)
-                                Text("Best: \(settings.longestStreak)d • 🧊 \(settings.streakFreezeCount)")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.78))
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(settings.isGoalMetToday ? "Today's Goal Complete! ✓" : "Today's Goal: \(settings.todayReviewsCount) / \(settings.dailyStreakGoal) reviews")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.9))
-                                Spacer()
-                                Text("\(Int(settings.dailyGoalProgress * 100))%")
-                                    .font(.caption.monospacedDigit().weight(.bold))
-                                    .foregroundStyle(settings.colorTheme.highlightGold)
-                            }
-                            ProgressView(value: settings.dailyGoalProgress)
-                                .tint(settings.isGoalMetToday ? AppTheme.oliveSage : Color.orange)
-                                .scaleEffect(y: 1.3)
-                        }
+        List {
+            Section {
+                Picker("Daily Streak Goal", selection: $bindableSettings.dailyStreakGoal) {
+                    ForEach(dailyGoalOptions, id: \.self) { goal in
+                        Text("\(goal) words / day").tag(goal)
                     }
-                    .padding(18)
-                    .background(settings.colorTheme.cardGradient)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-                    .listRowBackground(Color.clear)
                 }
 
-                // MARK: - Streak Goal & Saver Reminders
-                Section {
-                    Picker("Daily Streak Goal", selection: $bindableSettings.dailyStreakGoal) {
-                        ForEach(dailyGoalOptions, id: \.self) { goal in
-                            Text("\(goal) words / day").tag(goal)
+                HStack {
+                    Label("Daily Hearts", systemImage: "heart.fill")
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    HStack(spacing: 4) {
+                        ForEach(0..<3, id: \.self) { index in
+                            Image(systemName: index < settings.dailyHearts ? "heart.fill" : "heart")
+                                .font(.caption)
+                                .foregroundStyle(index < settings.dailyHearts ? .red : .secondary.opacity(0.4))
                         }
                     }
+                }
 
-                    Toggle("Streak Saver Reminder", isOn: $bindableSettings.streakReminderEnabled)
-                        .onChange(of: settings.streakReminderEnabled) { _, _ in
-                            rescheduleStreakReminder()
+                Toggle("Streak Saver Reminder", isOn: $bindableSettings.streakReminderEnabled)
+                    .onChange(of: settings.streakReminderEnabled) { _, _ in
+                        rescheduleStreakReminder()
+                    }
+
+                if settings.streakReminderEnabled {
+                    DatePicker(
+                        "Reminder Time",
+                        selection: streakReminderTimeBinding,
+                        displayedComponents: .hourAndMinute
+                    )
+                }
+            } header: {
+                Text("Daily Goal & Hearts")
+            } footer: {
+                Text("Missing your daily goal deducts 1 Heart. Reaching 0 Hearts releases 1 random collected Animal Card and resets your Hearts to 3. Completing your daily goal protects your Hearts and restores +1 Heart up to 3. Earn a Streak Freeze every 7 days.")
+            }
+
+            Section {
+                Toggle("Scheduled Quiz Notifications", isOn: $bindableSettings.dailyQuizEnabled)
+                    .onChange(of: settings.dailyQuizEnabled) { _, _ in
+                        rescheduleNotifications()
+                    }
+
+                if settings.dailyQuizEnabled {
+                    Picker("Quizzes Per Day", selection: $bindableSettings.dailyQuizPerDay) {
+                        ForEach(frequencyOptions, id: \.self) { count in
+                            Text("\(count)x / day").tag(count)
                         }
+                    }
+                    .onChange(of: settings.dailyQuizPerDay) { _, _ in
+                        rescheduleNotifications()
+                    }
 
-                    if settings.streakReminderEnabled {
+                    DatePicker(
+                        settings.dailyQuizPerDay == 1 ? "Quiz Time" : "Start Time",
+                        selection: quizStartTimeBinding,
+                        displayedComponents: .hourAndMinute
+                    )
+
+                    if settings.dailyQuizPerDay > 1 {
                         DatePicker(
-                            "Reminder Time",
-                            selection: streakReminderTimeBinding,
+                            "End Time",
+                            selection: quizEndTimeBinding,
                             displayedComponents: .hourAndMinute
                         )
                     }
-                } header: {
-                    Text("Streak & Reminders")
-                } footer: {
-                    Text("If you haven't hit your daily goal yet, Kalam nudges you at your reminder time so you never lose your streak. Earn a Streak Freeze (🧊) every 7 days!")
-                }
-
-                // MARK: - Egyptian Animal Mystery Packs & Collection
-                Section {
-                    NavigationLink {
-                        AnimalPackShopView()
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "gift.fill")
-                                .font(.title2)
-                                .foregroundStyle(.white)
-                                .frame(width: 40, height: 40)
-                                .background(settings.colorTheme.cardGradient)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Animal Mystery Packs (1,000 XP)")
-                                    .font(.headline)
-                                Text(settings.totalXP >= AnimalCardStore.packCostXP
-                                     ? "Ready to open! Pull 1 Egyptian Animal card (+ ✨ Foil chance)"
-                                     : "You have \(settings.totalXP)/\(AnimalCardStore.packCostXP) XP")
-                                    .font(.caption)
-                                    .foregroundStyle(settings.totalXP >= AnimalCardStore.packCostXP ? AppTheme.oliveSage : .secondary)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-
-                    NavigationLink {
-                        AnimalCollectionView()
-                    } label: {
-                        HStack {
-                            Label("My Animal Cards Collection", systemImage: "square.grid.2x2.fill")
-                            Spacer()
-                            Text("\(settings.uniqueAnimalsOwnedCount)/\(AnimalCardCatalog.all.count)")
-                                .font(.caption.monospacedDigit().weight(.bold))
-                                .foregroundStyle(settings.colorTheme.accentColor)
-                        }
-                    }
-                } header: {
-                    Text("Collectible Egyptian Animal Cards")
-                }
-
-                // MARK: - Prize Vault (Unlockable Custom App Icons)
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 14) {
-                            ForEach(KalamAppIcon.allCases) { icon in
-                                let unlocked = icon.isUnlocked(longestStreak: settings.longestStreak, totalXP: settings.totalXP)
-                                let selected = settings.selectedAppIcon == icon
-
-                                Button {
-                                    Haptics.tap()
-                                    settings.applyAppIcon(icon) { error in
-                                        if let error {
-                                            statusBanner = error
-                                        } else {
-                                            statusBanner = "App icon switched to \(icon.displayName)!"
-                                        }
-                                    }
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        ZStack {
-                                            Image(icon.previewImageName)
-                                                .resizable()
-                                                .scaledToFill()
-                                                .frame(width: 64, height: 64)
-                                                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                                                .opacity(unlocked ? 1 : 0.42)
-                                                .overlay {
-                                                    if selected {
-                                                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                                            .stroke(settings.colorTheme.accentColor, lineWidth: 3)
-                                                    }
-                                                }
-
-                                            if !unlocked {
-                                                Image(systemName: "lock.fill")
-                                                    .font(.title3.weight(.bold))
-                                                    .foregroundStyle(.white)
-                                                    .shadow(color: .black.opacity(0.6), radius: 4)
-                                            } else if selected {
-                                                VStack {
-                                                    Spacer()
-                                                    HStack {
-                                                        Spacer()
-                                                        Image(systemName: "checkmark.circle.fill")
-                                                            .font(.caption)
-                                                            .foregroundStyle(.white, settings.colorTheme.accentColor)
-                                                            .padding(3)
-                                                    }
-                                                }
-                                                .frame(width: 64, height: 64)
-                                            }
-                                        }
-
-                                        Text(icon.displayName)
-                                            .font(.caption2.weight(selected ? .bold : .semibold))
-                                            .foregroundStyle(unlocked ? .primary : .secondary)
-                                            .lineLimit(1)
-
-                                        Text(unlocked ? (selected ? "Equipped" : "Unlocked") : icon.unlockDescription)
-                                            .font(.system(size: 9, weight: .medium))
-                                            .foregroundStyle(unlocked ? AppTheme.oliveSage : .secondary)
-                                            .multilineTextAlignment(.center)
-                                            .lineLimit(2)
-                                    }
-                                    .frame(width: 82)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.vertical, 6)
-                    }
-                } header: {
-                    Text("Prize Vault • Custom App Icons")
-                } footer: {
-                    Text("Keep up your streak or earn XP from flashcards & dialogues to unlock custom Home Screen icons and exclusive themes below.")
-                }
-
-                // MARK: - Screen Time App Lock & Quiz
-                Section {
-                    NavigationLink {
-                        AppLockSettingsView(activeAppLockTarget: $activeAppLockTarget)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "lock.shield.fill")
-                                .font(.title2)
-                                .foregroundStyle(.white)
-                                .frame(width: 40, height: 40)
-                                .background(settings.colorTheme.accentColor)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Screen Time App Lock")
-                                    .font(.headline)
-                                let activeCount = settings.lockedApps.filter(\.isEnabled).count
-                                Text(
-                                    settings.appLockEnabled
-                                        ? "\(activeCount) apps • \(settings.appLockQuestionsCount) words → \(settings.appLockUnlockMinutes)m unlock"
-                                        : "Off — tap to configure"
-                                )
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-
-                    Button {
-                        Haptics.tap()
-                        let sampleApp = settings.lockedApps.first(where: \.isEnabled)?.appName ?? "Instagram"
-                        activeAppLockTarget = AppLockTarget(appName: sampleApp)
-                    } label: {
-                        Label("Test Unlock Quiz Now", systemImage: "play.circle.fill")
-                    }
-                } header: {
-                    Text("App Lock & Focus")
-                } footer: {
-                    Text("Lock distracting apps behind a quick Egyptian Arabic quiz using 1-tap iOS Shortcuts Automations.")
-                }
-
-                // MARK: - Mastery Hero
-                Section {
-                    VStack(spacing: 14) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Egyptian Arabic Mastery")
-                                    .font(.headline)
-                                    .foregroundStyle(.white)
-                                Text("\(masteredCount) of \(words.count) words mastered")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white.opacity(0.82))
-                            }
-                            Spacer()
-                            Text("\(Int(masteryPercent * 100))%")
-                                .font(.title.weight(.bold))
-                                .foregroundStyle(settings.colorTheme.highlightGold)
-                        }
-
-                        ProgressView(value: masteryPercent)
-                            .tint(settings.colorTheme.highlightGold)
-                            .scaleEffect(y: 1.4)
-
-                        HStack(spacing: 12) {
-                            SummaryMetric(title: "Learning", value: "\(words.count - masteredCount)")
-                            SummaryMetric(title: "Recordings", value: "\(audioCount)")
-                            SummaryMetric(title: "Reviews", value: "\(totalReviews)")
-                        }
-                    }
-                    .padding(18)
-                    .background(settings.colorTheme.cardGradient)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    .listRowBackground(Color.clear)
-                }
-
-                // MARK: - Theme & Appearance
-                Section("Theme & Appearance") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) {
-                            ForEach(KalamColorTheme.allCases) { theme in
-                                let unlocked = theme.isUnlocked(longestStreak: settings.longestStreak, totalXP: settings.totalXP)
-                                let selected = settings.colorTheme == theme
-                                Button {
-                                    Haptics.tap()
-                                    if unlocked {
-                                        settings.colorTheme = theme
-                                    } else {
-                                        statusBanner = "🔒 \(theme.displayName) unlocks at \(theme.unlockDescription)."
-                                    }
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .fill(theme.cardGradient)
-                                            .frame(width: 72, height: 48)
-                                            .opacity(unlocked ? 1 : 0.48)
-                                            .overlay {
-                                                if !unlocked {
-                                                    Image(systemName: "lock.fill")
-                                                        .font(.caption.weight(.bold))
-                                                        .foregroundStyle(.white)
-                                                        .shadow(color: .black.opacity(0.6), radius: 3)
-                                                }
-                                            }
-                                            .overlay(alignment: .bottomTrailing) {
-                                                if unlocked {
-                                                    Circle()
-                                                        .fill(theme.accentColor)
-                                                        .frame(width: 18, height: 18)
-                                                        .overlay(Circle().stroke(.white, lineWidth: 2))
-                                                        .padding(5)
-                                                }
-                                            }
-                                            .overlay {
-                                                if selected {
-                                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                        .stroke(theme.accentColor, lineWidth: 3)
-                                                }
-                                            }
-
-                                        Text(theme.displayName)
-                                            .font(.caption2.weight(selected ? .bold : .medium))
-                                            .foregroundStyle(selected ? .primary : .secondary)
-                                            .lineLimit(1)
-
-                                        if !unlocked {
-                                            Text(theme.unlockDescription)
-                                                .font(.system(size: 8.5, weight: .medium))
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                        }
-                                    }
-                                    .frame(width: 84)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.vertical, 6)
-                    }
-
-                    Picker("Appearance", selection: $bindableSettings.appearanceMode) {
-                        ForEach(AppAppearanceMode.allCases) { mode in
-                            Text(mode.displayName).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-
-                    Picker("Text Size", selection: $bindableSettings.textScale) {
-                        ForEach(TextScalePreference.allCases) { scale in
-                            Text(scale.displayName).tag(scale)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                // MARK: - Flashcards & Widget Behavior
-                Section("Cards, Haptics & Widgets") {
-                    Toggle("Show Arabic Script on Card Front", isOn: $bindableSettings.showArabicOnFront)
-                    Toggle("Show Pronunciation on Card Front", isOn: $bindableSettings.showPronunciationOnFront)
-                    Toggle("Haptic Feedback on Swipes & Taps", isOn: $bindableSettings.hapticsEnabled)
-                    Toggle("Show Arabic Script on Widgets", isOn: $bindableSettings.widgetShowArabic)
-                    Toggle("Show Pronunciation on Widgets", isOn: $bindableSettings.widgetShowPronunciation)
-                }
-
-                // MARK: - AI Spell-Checker (Gemini Flash Free Tier)
-                Section {
-                    Toggle("Use Gemini AI Spell-Checker", isOn: $bindableSettings.geminiEnabled)
-
-                    SecureField("Paste free Google AI Studio API key", text: $geminiKeyInput)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onChange(of: geminiKeyInput) { _, newValue in
-                            KeychainHelper.saveGeminiAPIKey(newValue)
-                        }
 
                     HStack {
-                        Button {
-                            isTestingGemini = true
-                            let key = geminiKeyInput
-                            Task {
-                                let res = await GeminiDictionaryService.testConnection(apiKey: key)
-                                await MainActor.run {
-                                    isTestingGemini = false
-                                    statusBanner = res.message
-                                }
-                            }
-                        } label: {
-                            if isTestingGemini {
-                                HStack(spacing: 6) {
-                                    ProgressView().controlSize(.small)
-                                    Text("Testing Gemini...")
-                                }
-                            } else {
-                                Label("Test Gemini Connection", systemImage: "sparkles")
-                            }
-                        }
-                        .disabled(geminiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isTestingGemini)
-
-                        Spacer()
-
-                        if !geminiKeyInput.isEmpty {
-                            Button("Clear", role: .destructive) {
-                                geminiKeyInput = ""
-                                KeychainHelper.deleteGeminiAPIKey()
-                                statusBanner = "Removed Gemini API key from Keychain."
-                            }
-                            .font(.caption)
-                        }
-                    }
-                } header: {
-                    Text("AI Egyptian Arabic Spell-Checker (Gemini)")
-                } footer: {
-                    Text("Get a free personal API key at aistudio.google.com/apikey. Stored securely in your iPhone Keychain—gives native Egyptian Arabic spell-checking, vocalized TTS harakat, and \"Did you mean?\" choices (falls back to offline dictionary if no signal).")
-                }
-
-                // MARK: - Quiz Notifications (Multiple Per Day + Quick Bursts)
-                Section {
-                    Picker("5-Word Quiz Mode", selection: $bindableSettings.quizSprintMode) {
-                        ForEach(QuizSprintMode.allCases) { mode in
-                            Label(mode.displayName, systemImage: mode.systemImage).tag(mode)
-                        }
-                    }
-
-                    Picker("Quick Quiz Timer", selection: $bindableSettings.quizTimerSeconds) {
-                        ForEach(quizTimerOptions, id: \.self) { secs in
-                            Text("\(secs) seconds").tag(secs)
-                        }
-                    }
-
-                    Toggle("Scheduled Quiz Notifications", isOn: $bindableSettings.dailyQuizEnabled)
-                        .onChange(of: settings.dailyQuizEnabled) { _, _ in
-                            rescheduleNotifications()
-                        }
-
-                    if settings.dailyQuizEnabled {
-                        Picker("Quizzes Per Day", selection: $bindableSettings.dailyQuizPerDay) {
-                            ForEach(frequencyOptions, id: \.self) { count in
-                                Text("\(count)× / day").tag(count)
-                            }
-                        }
-                        .onChange(of: settings.dailyQuizPerDay) { _, _ in
-                            rescheduleNotifications()
-                        }
-
-                        DatePicker(
-                            settings.dailyQuizPerDay == 1 ? "Quiz Time" : "Start Time",
-                            selection: quizStartTimeBinding,
-                            displayedComponents: .hourAndMinute
-                        )
-
-                        if settings.dailyQuizPerDay > 1 {
-                            DatePicker(
-                                "End Time",
-                                selection: quizEndTimeBinding,
-                                displayedComponents: .hourAndMinute
-                            )
-                        }
-
-                        HStack {
-                            Label("Queued Upcoming Quizzes", systemImage: "clock.badge.checkmark")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(queuedNotificationCount)")
-                                .font(.caption.monospacedDigit().weight(.bold))
-                                .foregroundStyle(settings.colorTheme.accentColor)
-                        }
-                    }
-
-                    Button {
-                        Haptics.tap()
-                        Task {
-                            let ok = await NotificationManager.shared.sendTestNotification(words: words)
-                            queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
-                            statusBanner = ok
-                                ? "1 quiz coming in 5 seconds!"
-                                : "Enable notifications for Kalam in iOS Settings first."
-                        }
-                    } label: {
-                        Label("Send 1 Quiz Now (5s)", systemImage: "bell.badge.fill")
-                    }
-
-                    Button {
-                        Haptics.tap()
-                        Task {
-                            let res = await NotificationManager.shared.sendQuizBurst(
-                                count: 3,
-                                intervalSeconds: 60,
-                                words: words
-                            )
-                            queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
-                            statusBanner = res.granted
-                                ? "Queued \(res.sent) rapid quizzes (starting in 5s, then every 1 min)!"
-                                : "Enable notifications for Kalam in iOS Settings first."
-                        }
-                    } label: {
-                        Label("Send 3 Quick Quizzes (1m apart)", systemImage: "bell.and.waves.left.and.right.fill")
-                    }
-
-                    Button {
-                        Haptics.tap()
-                        Task {
-                            let res = await NotificationManager.shared.sendQuizBurst(
-                                count: 5,
-                                intervalSeconds: 15 * 60,
-                                words: words
-                            )
-                            queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
-                            statusBanner = res.granted
-                                ? "Queued \(res.sent) quizzes spaced every 15 minutes!"
-                                : "Enable notifications for Kalam in iOS Settings first."
-                        }
-                    } label: {
-                        Label("Send 5 Quizzes (15m apart)", systemImage: "sparkles.rectangle.stack.fill")
-                    }
-                } header: {
-                    Text("Quiz Notifications")
-                } footer: {
-                    Text("Schedule up to 12 quizzes per day evenly spaced across your active hours, or send instant bursts anytime. Long-press any notification to reveal or mark mastered.")
-                }
-
-                // MARK: - Quick-Add Shortcuts & Cheat Sheet
-                Section {
-                    Button {
-                        Haptics.tap()
-                        showingSpellCheckSheet = true
-                    } label: {
-                        Label("Spell-Check All My Words (Egyptian Dictionary)", systemImage: "checkmark.shield.fill")
-                    }
-
-                    Button {
-                        Haptics.tap()
-                        showingCheatSheet = true
-                    } label: {
-                        Label("Open Franco-Arabic (2·3·7) Cheat Sheet", systemImage: "character.book.closed.fill")
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("1-Tap Action Button / Control Center", systemImage: "bolt.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                        Text("Open iOS Shortcuts → pick Kalam → \"Quick Add Arabic Word\" or \"Record Arabic Word\", or add the Kalam button directly to your Control Center (iOS 18+).")
+                        Label("Queued Upcoming Quizzes", systemImage: "clock.badge.checkmark")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 4)
-                } header: {
-                    Text("Shortcuts & Reference")
-                }
-
-                // MARK: - Category Breakdown
-                Section("Progress by Category") {
-                    ForEach(WordCategory.allCases) { category in
-                        let catWords = words.filter { $0.category == category.rawValue }
-                        let catMastered = catWords.filter(\.isMastered).count
-                        if !catWords.isEmpty {
-                            HStack(spacing: 12) {
-                                Image(systemName: category.systemImage)
-                                    .foregroundStyle(AppTheme.categoryColor(category.rawValue))
-                                    .frame(width: 24)
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text(category.shortName)
-                                            .font(.subheadline.weight(.semibold))
-                                        Spacer()
-                                        Text("\(catMastered)/\(catWords.count)")
-                                            .font(.caption.monospacedDigit())
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    ProgressView(value: Double(catMastered), total: Double(catWords.count))
-                                        .tint(AppTheme.categoryColor(category.rawValue))
-                                }
-                            }
-                            .padding(.vertical, 2)
-                        }
-                    }
-                }
-
-                // MARK: - Tools & Backup
-                Section("Widgets & Backup") {
-                    Button {
-                        Haptics.tap()
-                        WidgetCenter.shared.reloadAllTimelines()
-                        statusBanner = "Home & Lock Screen widgets refreshed."
-                    } label: {
-                        Label("Refresh Widgets Now", systemImage: "arrow.clockwise.circle")
-                    }
-
-                    Button {
-                        let added = SeedData.restoreMissingSeedWords(in: modelContext)
-                        WidgetCenter.shared.reloadAllTimelines()
-                        statusBanner = added == 0
-                            ? "All starter words are already in your vault."
-                            : "Restored \(added) starter word(s)."
-                    } label: {
-                        Label("Restore Missing Starter Words", systemImage: "tray.and.arrow.down")
-                    }
-
-                    Button {
-                        generateBackupJSON()
-                    } label: {
-                        Label("Export Vocabulary JSON", systemImage: "square.and.arrow.up")
-                    }
-                }
-
-                if let statusBanner {
-                    Section {
-                        Text(statusBanner)
-                            .font(.footnote)
+                        Spacer()
+                        Text("\(queuedNotificationCount)")
+                            .font(.caption.monospacedDigit().weight(.bold))
                             .foregroundStyle(settings.colorTheme.accentColor)
                     }
                 }
+            } header: {
+                Text("Scheduled Quiz Notifications")
+            } footer: {
+                Text("Schedule up to 12 quizzes per day evenly spaced across your active hours. Long-press any notification to reveal or mark mastered.")
             }
-            .navigationTitle("Customize & Stats")
-            .task {
-                queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
-            }
-            .sheet(isPresented: $showingCheatSheet) {
-                FrancoCheatSheetView()
-            }
-            .sheet(isPresented: $showingSpellCheckSheet) {
-                VaultSpellCheckSheet()
-            }
-            .sheet(isPresented: $showingExportSheet) {
-                NavigationStack {
-                    ScrollView {
-                        Text(exportText ?? "")
-                            .font(.system(.caption, design: .monospaced))
-                            .textSelection(.enabled)
-                            .padding()
+
+            Section("Instant Quiz Bursts") {
+                Button {
+                    Haptics.tap()
+                    Task {
+                        let ok = await NotificationManager.shared.sendTestNotification(words: words)
+                        queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
+                        statusBanner = ok
+                            ? "1 quiz coming in 5 seconds."
+                            : "Enable notifications for Kalam in iOS Settings first."
                     }
-                    .navigationTitle("JSON Backup")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            if let exportText {
-                                ShareLink(item: exportText) {
-                                    Label("Share", systemImage: "square.and.arrow.up")
-                                }
-                            }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showingExportSheet = false }
-                        }
+                } label: {
+                    Label("Send 1 Quiz Now (5s)", systemImage: "bell.badge.fill")
+                }
+
+                Button {
+                    Haptics.tap()
+                    Task {
+                        let res = await NotificationManager.shared.sendQuizBurst(
+                            count: 3,
+                            intervalSeconds: 60,
+                            words: words
+                        )
+                        queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
+                        statusBanner = res.granted
+                            ? "Queued \(res.sent) rapid quizzes (starting in 5s, then every 1 min)."
+                            : "Enable notifications for Kalam in iOS Settings first."
                     }
+                } label: {
+                    Label("Send 3 Quick Quizzes (1m apart)", systemImage: "bell.and.waves.left.and.right.fill")
+                }
+
+                Button {
+                    Haptics.tap()
+                    Task {
+                        let res = await NotificationManager.shared.sendQuizBurst(
+                            count: 5,
+                            intervalSeconds: 15 * 60,
+                            words: words
+                        )
+                        queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
+                        statusBanner = res.granted
+                            ? "Queued \(res.sent) quizzes spaced every 15 minutes."
+                            : "Enable notifications for Kalam in iOS Settings first."
+                    }
+                } label: {
+                    Label("Send 5 Quizzes (15m apart)", systemImage: "sparkles.rectangle.stack.fill")
                 }
             }
+
+            if let statusBanner {
+                Section {
+                    Text(statusBanner)
+                        .font(.footnote)
+                        .foregroundStyle(settings.colorTheme.accentColor)
+                }
+            }
+        }
+        .navigationTitle("Streaks & Notifications")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
         }
     }
 
@@ -775,10 +685,265 @@ struct ProgressViewTab: View {
             queuedNotificationCount = await NotificationManager.shared.pendingQuizCount()
             if settings.dailyQuizEnabled {
                 statusBanner = result.granted
-                    ? "Scheduled \(settings.dailyQuizPerDay)×/day (\(result.scheduledCount) upcoming quizzes queued)."
+                    ? "Scheduled \(settings.dailyQuizPerDay)x/day (\(result.scheduledCount) upcoming quizzes queued)."
                     : "Notification permission denied. Enable it in iOS Settings."
             } else {
                 statusBanner = "Scheduled quiz notifications turned off."
+            }
+        }
+    }
+}
+
+// MARK: - 4. AI & Dictionary
+
+struct AIDictionarySettingsView: View {
+    @Environment(AppSettings.self) private var settings
+
+    @State private var geminiKeyInput = KeychainHelper.loadGeminiAPIKey()
+    @State private var isTestingGemini = false
+    @State private var statusBanner: String?
+    @State private var showingCheatSheet = false
+    @State private var showingSpellCheckSheet = false
+
+    var body: some View {
+        @Bindable var bindableSettings = settings
+
+        List {
+            Section {
+                Toggle("Use Gemini AI Spell-Checker", isOn: $bindableSettings.geminiEnabled)
+
+                SecureField("Paste free Google AI Studio API key", text: $geminiKeyInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onChange(of: geminiKeyInput) { _, newValue in
+                        KeychainHelper.saveGeminiAPIKey(newValue)
+                    }
+
+                HStack {
+                    Button {
+                        isTestingGemini = true
+                        let key = geminiKeyInput
+                        Task {
+                            let res = await GeminiDictionaryService.testConnection(apiKey: key)
+                            await MainActor.run {
+                                isTestingGemini = false
+                                statusBanner = res.message
+                            }
+                        }
+                    } label: {
+                        if isTestingGemini {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text("Testing Gemini...")
+                            }
+                        } else {
+                            Label("Test Gemini Connection", systemImage: "sparkles")
+                        }
+                    }
+                    .disabled(geminiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isTestingGemini)
+
+                    Spacer()
+
+                    if !geminiKeyInput.isEmpty {
+                        Button("Clear", role: .destructive) {
+                            geminiKeyInput = ""
+                            KeychainHelper.deleteGeminiAPIKey()
+                            statusBanner = "Removed Gemini API key from Keychain."
+                        }
+                        .font(.caption)
+                    }
+                }
+            } header: {
+                Text("AI Egyptian Arabic Spell-Checker (Gemini)")
+            } footer: {
+                Text("Get a free personal API key at aistudio.google.com/apikey. Stored securely in your iPhone Keychain for native Egyptian Arabic spell-checking, vocalized TTS harakat, and Did you mean suggestions.")
+            }
+
+            Section("Dictionary & Reference") {
+                Button {
+                    Haptics.tap()
+                    showingSpellCheckSheet = true
+                } label: {
+                    Label("Spell-Check All My Words", systemImage: "checkmark.shield.fill")
+                }
+
+                Button {
+                    Haptics.tap()
+                    showingCheatSheet = true
+                } label: {
+                    Label("Franco-Arabic (2-3-7) Cheat Sheet", systemImage: "character.book.closed.fill")
+                }
+            }
+
+            Section("Shortcuts & Action Button") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("1-Tap Action Button / Control Center", systemImage: "bolt.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Open iOS Shortcuts -> pick Kalam -> \"Quick Add Arabic Word\" or \"Record Arabic Word\", or add the Kalam button directly to your Control Center.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            }
+
+            if let statusBanner {
+                Section {
+                    Text(statusBanner)
+                        .font(.footnote)
+                        .foregroundStyle(settings.colorTheme.accentColor)
+                }
+            }
+        }
+        .navigationTitle("AI & Dictionary")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingCheatSheet) {
+            FrancoCheatSheetView()
+        }
+        .sheet(isPresented: $showingSpellCheckSheet) {
+            VaultSpellCheckSheet()
+        }
+    }
+}
+
+// MARK: - 5. Data & Widgets
+
+struct DataSettingsView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(AppSettings.self) private var settings
+    @Query private var words: [VocabWord]
+
+    @State private var statusBanner: String?
+    @State private var exportText: String?
+    @State private var showingExportSheet = false
+
+    private var masteredCount: Int {
+        words.filter(\.isMastered).count
+    }
+
+    private var audioCount: Int {
+        words.filter(\.hasAudio).count
+    }
+
+    private var totalReviews: Int {
+        words.reduce(0) { $0 + $1.timesReviewed }
+    }
+
+    var body: some View {
+        List {
+            Section("Vault Summary") {
+                HStack {
+                    Label("Total Words", systemImage: "books.vertical.fill")
+                    Spacer()
+                    Text("\(words.count)")
+                        .font(.subheadline.monospacedDigit().weight(.bold))
+                }
+                HStack {
+                    Label("Mastered", systemImage: "checkmark.seal.fill")
+                    Spacer()
+                    Text("\(masteredCount)")
+                        .font(.subheadline.monospacedDigit().weight(.bold))
+                        .foregroundStyle(AppTheme.oliveSage)
+                }
+                HStack {
+                    Label("Custom Voice Recordings", systemImage: "mic.fill")
+                    Spacer()
+                    Text("\(audioCount)")
+                        .font(.subheadline.monospacedDigit().weight(.bold))
+                }
+                HStack {
+                    Label("Total Reviews", systemImage: "arrow.triangle.2.circlepath")
+                    Spacer()
+                    Text("\(totalReviews)")
+                        .font(.subheadline.monospacedDigit().weight(.bold))
+                }
+            }
+
+            Section("Progress by Category") {
+                ForEach(WordCategory.allCases) { category in
+                    let catWords = words.filter { $0.category == category.rawValue }
+                    let catMastered = catWords.filter(\.isMastered).count
+                    if !catWords.isEmpty {
+                        HStack(spacing: 12) {
+                            Image(systemName: category.systemImage)
+                                .foregroundStyle(AppTheme.categoryColor(category.rawValue))
+                                .frame(width: 24)
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(category.shortName)
+                                        .font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Text("\(catMastered)/\(catWords.count)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                                ProgressView(value: Double(catMastered), total: Double(catWords.count))
+                                    .tint(AppTheme.categoryColor(category.rawValue))
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+
+            Section("Widgets & Backup") {
+                Button {
+                    Haptics.tap()
+                    WidgetCenter.shared.reloadAllTimelines()
+                    statusBanner = "Home & Lock Screen widgets refreshed."
+                } label: {
+                    Label("Refresh Widgets Now", systemImage: "arrow.clockwise.circle")
+                }
+
+                Button {
+                    let added = SeedData.restoreMissingSeedWords(in: modelContext)
+                    WidgetCenter.shared.reloadAllTimelines()
+                    statusBanner = added == 0
+                        ? "All starter words are already in your vault."
+                        : "Restored \(added) starter word(s)."
+                } label: {
+                    Label("Restore Missing Starter Words", systemImage: "tray.and.arrow.down")
+                }
+
+                Button {
+                    generateBackupJSON()
+                } label: {
+                    Label("Export Vocabulary JSON", systemImage: "square.and.arrow.up")
+                }
+            }
+
+            if let statusBanner {
+                Section {
+                    Text(statusBanner)
+                        .font(.footnote)
+                        .foregroundStyle(settings.colorTheme.accentColor)
+                }
+            }
+        }
+        .navigationTitle("Data & Widgets")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingExportSheet) {
+            NavigationStack {
+                ScrollView {
+                    Text(exportText ?? "")
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding()
+                }
+                .navigationTitle("JSON Backup")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        if let exportText {
+                            ShareLink(item: exportText) {
+                                Label("Share", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingExportSheet = false }
+                    }
+                }
             }
         }
     }
@@ -829,7 +994,7 @@ private struct SummaryMetric: View {
     }
 }
 
-// MARK: - Screen Time App Lock Settings Screen
+// MARK: - 6. Screen Time App Lock Settings Screen
 
 struct AppLockSettingsView: View {
     @Environment(AppSettings.self) private var settings
@@ -937,7 +1102,7 @@ struct AppLockSettingsView: View {
                                 let encoded = rule.appName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? rule.appName
                                 UIPasteboard.general.string = "kalam://app-lock?app=\(encoded)"
                                 Haptics.tap()
-                                copiedNotice = "Copied shortcut URL for \(rule.appName)!"
+                                copiedNotice = "Copied shortcut URL for \(rule.appName)."
                             } label: {
                                 Image(systemName: "doc.on.doc")
                                     .font(.caption)
@@ -993,7 +1158,7 @@ struct AppLockSettingsView: View {
                     Text("2. Choose **App** -> pick Instagram / TikTok / etc. -> select **Is Opened** + **Run Immediately**.")
                     Text("3. Add Action 1: search **Kalam** -> **Check App Lock & Quiz** and enter the app name (runs silently in the background).")
                     Text("4. Add Action 2: **If** `Check App Lock & Quiz` **is True** -> **Open URLs** with the copied `kalam://app-lock?app=...` link. Leave **Otherwise** empty.")
-                    Text("5. While unlocked (for \(settings.appLockUnlockMinutes) min), Instagram stays open without switching to Kalam!")
+                    Text("5. While unlocked (for \(settings.appLockUnlockMinutes) min), Instagram stays open without switching to Kalam.")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -1077,7 +1242,7 @@ struct VaultSpellCheckSheet: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     HStack {
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text("\(item.word.franco) → \(fix.franco)")
+                                            Text("\(item.word.franco) -> \(fix.franco)")
                                                 .font(.subheadline.weight(.bold))
                                             Text("\(fix.arabicScript) • \(fix.pronunciation)")
                                                 .font(.caption)
@@ -1199,7 +1364,7 @@ struct VaultSpellCheckSheet: View {
 
                 if fixableItems.isEmpty && unsureItems.isEmpty {
                     Section {
-                        Label("Every matched word in your Vault has verified Egyptian Arabic spelling!", systemImage: "checkmark.seal.fill")
+                        Label("Every matched word in your Vault has verified Egyptian Arabic spelling.", systemImage: "checkmark.seal.fill")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(AppTheme.oliveSage)
                     }
@@ -1243,7 +1408,7 @@ struct VaultSpellCheckSheet: View {
         Task {
             var hits: [SpellCheckCandidate] = []
             if useGemini, let gem = await GeminiDictionaryService.checkEgyptianArabic(soundInput: sound, meaningInput: meaning) {
-                hits = [SpellCheckCandidate(result: gem.outcome.primary, matchReason: "✨ Gemini Egyptian Arabic", score: 0.98)] + gem.outcome.candidates
+                hits = [SpellCheckCandidate(result: gem.outcome.primary, matchReason: "Gemini Egyptian Arabic", score: 0.98)] + gem.outcome.candidates
             } else {
                 hits = await WordAutoCompleter.lookupOnline(soundInput: sound, meaningInput: meaning)
             }
@@ -1291,7 +1456,7 @@ struct VaultSpellCheckSheet: View {
         try? modelContext.save()
         WidgetCenter.shared.reloadAllTimelines()
         Haptics.success()
-        banner = "Fixed \(count) word(s) to verified Egyptian Arabic spelling!"
+        banner = "Fixed \(count) word(s) to verified Egyptian Arabic spelling."
         runAudit()
     }
 }

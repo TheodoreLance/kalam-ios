@@ -23,6 +23,7 @@ struct FlashcardDeckView: View {
     @State private var reviewedCount = 0
     @State private var knownCount = 0
     @State private var sessionFinished = false
+    @State private var masteredToast: String? = nil
 
     private let sessionLimit = 15
     private let swipeThreshold: CGFloat = 105
@@ -58,6 +59,24 @@ struct FlashcardDeckView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
+                if let toast = masteredToast {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(.white)
+                        Text(toast)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(AppTheme.oliveSage)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.horizontal)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
                 controlBar
 
                 if sessionFinished {
@@ -72,18 +91,23 @@ struct FlashcardDeckView: View {
                             englishFirst: englishFirst,
                             dragOffset: dragOffset
                         ) {
+                            guard !isTransitioningCard else { return }
                             Haptics.flip()
-                            isFlipped.toggle()
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
+                                isFlipped.toggle()
+                            }
                         }
-                        .id(word.id)
-                        .offset(x: dragOffset.width, y: dragOffset.height * 0.25)
+                        .id("\(currentIndex)-\(word.id.uuidString)")
+                        .offset(x: dragOffset.width, y: dragOffset.height * 0.22)
                         .rotationEffect(.degrees(Double(dragOffset.width / 22)))
                         .gesture(
                             DragGesture(minimumDistance: 12)
                                 .onChanged { value in
+                                    guard !isTransitioningCard else { return }
                                     dragOffset = value.translation
                                 }
                                 .onEnded { value in
+                                    guard !isTransitioningCard else { return }
                                     if value.translation.width > swipeThreshold {
                                         swipeOut(word: word, knewIt: true)
                                     } else if value.translation.width < -swipeThreshold {
@@ -377,12 +401,11 @@ struct FlashcardDeckView: View {
             Haptics.learning()
         }
 
-        withAnimation(.easeOut(duration: 0.2)) {
-            dragOffset = CGSize(width: knewIt ? 460 : -460, height: 24)
+        withAnimation(.easeOut(duration: 0.18)) {
+            dragOffset = CGSize(width: knewIt ? 480 : -480, height: 18)
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            dragOffset = .zero
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
             if knewIt {
                 handleKnowIt(word)
             } else {
@@ -411,20 +434,37 @@ struct FlashcardDeckView: View {
 
     private func handleKnowIt(_ word: VocabWord) {
         audioManager.stopAllAudio()
-        let wasMastered = word.isMastered
-        word.markKnowIt()
+        let justMastered = word.markKnowIt()
         try? modelContext.save()
         WidgetCenter.shared.reloadAllTimelines()
 
-        let xpEarned = (!wasMastered && word.isMastered) ? 25 : 15
+        let xpEarned = justMastered ? 25 : 15
         settings.recordPracticeActivity(xp: xpEarned, countsTowardGoal: true)
         reviewedCount += 1
         knownCount += 1
+
+        if justMastered {
+            let message = "Mastered: \(word.franco) (+25 XP)"
+            withAnimation(.snappy) {
+                masteredToast = message
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+                if masteredToast == message {
+                    withAnimation(.easeOut) {
+                        masteredToast = nil
+                    }
+                }
+            }
+        }
+
         advance()
     }
 
     private func advance() {
-        withAnimation(.snappy) {
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            dragOffset = .zero
             isFlipped = false
             if currentIndex + 1 < sessionWordIDs.count {
                 currentIndex += 1

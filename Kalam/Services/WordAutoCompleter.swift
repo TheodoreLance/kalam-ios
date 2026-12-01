@@ -310,7 +310,7 @@ enum WordAutoCompleter {
                         notes: "Verified via online Egyptian Arabic (arz) dictionary",
                         matchedKnownPhrase: true
                     )
-                    results.append(SpellCheckCandidate(result: res, matchReason: "🌐 Online Egyptian Arabic", score: p.score))
+                    results.append(SpellCheckCandidate(result: res, matchReason: "Online Egyptian Arabic", score: p.score))
                     if results.count >= 4 { break }
                 }
             }
@@ -347,7 +347,7 @@ enum WordAutoCompleter {
                         notes: "Matched Wiktionary Egyptian Arabic entry",
                         matchedKnownPhrase: true
                     )
-                    results.append(SpellCheckCandidate(result: res, matchReason: "🌐 Wiktionary (Egyptian Arabic)", score: 0.72))
+                    results.append(SpellCheckCandidate(result: res, matchReason: "Wiktionary (Egyptian Arabic)", score: 0.72))
                     if results.count >= 5 { break }
                 }
             }

@@ -29,15 +29,15 @@ struct MainTabView: View {
                 }
                 .tag(1)
 
-            DialoguesView()
+            CardsAndXPTabView()
                 .tabItem {
-                    Label("Dialogues", systemImage: "bubble.left.and.bubble.right.fill")
+                    Label("Cards", systemImage: "rectangle.stack.fill")
                 }
                 .tag(2)
 
             ProgressViewTab(activeAppLockTarget: $activeAppLockTarget)
                 .tabItem {
-                    Label("Customize", systemImage: "slider.horizontal.3")
+                    Label("Settings", systemImage: "gearshape.fill")
                 }
                 .tag(3)
         }
@@ -1191,7 +1191,7 @@ struct QuizSprintView: View {
             xpGained += 12
             settings.recordPracticeActivity(xp: 12, countsTowardGoal: true)
             if let item = currentWordItem, let dbWord = allWords.first(where: { $0.id == item.id }) {
-                dbWord.markCorrectInQuiz()
+                _ = dbWord.markCorrectInQuiz()
                 try? modelContext.save()
             }
         } else {
@@ -1292,7 +1292,7 @@ struct QuizSprintView: View {
             xpGained += 12
             settings.recordPracticeActivity(xp: 12, countsTowardGoal: true)
             if let dbWord = allWords.first(where: { $0.id == rightItem.id }) {
-                dbWord.markCorrectInQuiz()
+                _ = dbWord.markCorrectInQuiz()
                 try? modelContext.save()
             }
 

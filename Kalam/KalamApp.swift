@@ -58,7 +58,16 @@ struct KalamApp: App {
                     activeQuizSprint = QuizSprintLaunch(seedWordID: uuid, mode: settings.quizSprintMode)
                 }
                 consumePendingShortcutAction()
-                WidgetCenter.shared.reloadAllTimelines()
+                settings.refreshDayBoundaryIfNeeded()
+                let decayedOnLaunch = VocabWord.applyMasteryDecayIfNeeded(
+                    in: modelContainer.mainContext,
+                    decayDays: settings.masteryDecayDays
+                )
+                if decayedOnLaunch > 0 {
+                    WidgetCenter.shared.reloadAllTimelines()
+                } else {
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
                 #if DEBUG
                 let args = ProcessInfo.processInfo.arguments
                 if let idx = args.firstIndex(of: "-kalam-screen"), idx + 1 < args.count {
@@ -79,6 +88,13 @@ struct KalamApp: App {
                 if newPhase == .active {
                     consumePendingShortcutAction()
                     settings.refreshDayBoundaryIfNeeded()
+                    let decayed = VocabWord.applyMasteryDecayIfNeeded(
+                        in: modelContainer.mainContext,
+                        decayDays: settings.masteryDecayDays
+                    )
+                    if decayed > 0 {
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
                     #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("-kalam-screen") { return }
                     #endif

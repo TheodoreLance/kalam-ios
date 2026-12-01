@@ -33,7 +33,7 @@ struct WordVaultView: View {
             switch statusFilter {
             case .all: break
             case .studyAgain: if !word.needsExtraStudy { return false }
-            case .learning: if word.isMastered { return false }
+            case .learning: if word.isMastered || word.timesReviewed == 0 { return false }
             case .mastered: if !word.isMastered { return false }
             }
 
@@ -54,7 +54,17 @@ struct WordVaultView: View {
     }
 
     private var learningCount: Int {
-        words.filter { !$0.isMastered }.count
+        words.filter { !$0.isMastered && $0.timesReviewed > 0 }.count
+    }
+
+    private var emptyStateDescription: String {
+        if words.isEmpty {
+            return "Tap + to add your first Arabic word."
+        }
+        if statusFilter == .learning && searchText.isEmpty && selectedCategory == nil {
+            return "Words you practice in Flashcards or Quizzes will appear here until you master them."
+        }
+        return "Try clearing your search or category filter."
     }
 
     var body: some View {
@@ -66,7 +76,7 @@ struct WordVaultView: View {
                     ContentUnavailableView {
                         Label("No Words Found", systemImage: "character.book.closed")
                     } description: {
-                        Text(words.isEmpty ? "Tap + to add your first Arabic word." : "Try clearing your search or category filter.")
+                        Text(emptyStateDescription)
                     } actions: {
                         if !searchText.isEmpty || selectedCategory != nil || statusFilter != .all {
                             Button("Clear Filters") {
@@ -247,6 +257,14 @@ private struct WordRowView: View {
                         Image(systemName: "checkmark.seal.fill")
                             .font(.caption)
                             .foregroundStyle(AppTheme.oliveSage)
+                    } else if word.timesReviewed > 0 {
+                        Text("\(min(word.streak, 3))/3")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(settings.colorTheme.accentColor.opacity(0.14))
+                            .foregroundStyle(settings.colorTheme.accentColor)
+                            .clipShape(Capsule())
                     }
                 }
 

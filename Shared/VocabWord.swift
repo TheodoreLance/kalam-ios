@@ -222,9 +222,13 @@ final class VocabWord {
         nextReviewDate = Date()
     }
 
-    /// Records a correct answer in a quiz sprint; 2 consecutive correct answers clears "Study Again".
-    func markCorrectInQuiz() {
+    /// Records a correct answer in a quiz sprint; 2 consecutive correct clears "Study Again",
+    /// and 3 consecutive correct promotes the word to Mastered.
+    @discardableResult
+    func markCorrectInQuiz() -> Bool {
+        let wasMastered = isMastered
         timesReviewed += 1
+        streak += 1
         lastReviewed = Date()
         if needsExtraStudy {
             studyAgainClearStreak += 1
@@ -234,6 +238,14 @@ final class VocabWord {
             }
         }
         difficultyScore = max(1, difficultyScore - 1)
+        if streak >= 3 && !isMastered {
+            isMastered = true
+            needsExtraStudy = false
+            difficultyScore = 0
+            nextReviewDate = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
+            return true
+        }
+        return !wasMastered && isMastered
     }
 
     /// Called when user taps or swipes "Still Learning" during flashcard practice.
@@ -247,7 +259,11 @@ final class VocabWord {
     }
 
     /// Called when user taps or swipes "Know It" during flashcard practice.
-    func markKnowIt() {
+    /// 3 consecutive "Know It" answers promotes the word to Mastered.
+    /// Returns `true` if this review just promoted the word to Mastered.
+    @discardableResult
+    func markKnowIt() -> Bool {
+        let wasMastered = isMastered
         timesReviewed += 1
         streak += 1
         if needsExtraStudy {
@@ -265,14 +281,13 @@ final class VocabWord {
             nextReviewDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
         case 2:
             nextReviewDate = Calendar.current.date(byAdding: .day, value: 3, to: Date()) ?? Date()
-        case 3:
-            nextReviewDate = Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()
         default:
             isMastered = true
             needsExtraStudy = false
             difficultyScore = 0
-            nextReviewDate = Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
+            nextReviewDate = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
         }
+        return !wasMastered && isMastered
     }
 
     /// Explicit toggle from Vault detail or Widget "Mastered" button.
@@ -281,13 +296,38 @@ final class VocabWord {
         lastReviewed = Date()
         if mastered {
             difficultyScore = 0
-            streak = max(streak, 4)
-            nextReviewDate = Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
+            streak = max(streak, 3)
+            needsExtraStudy = false
+            nextReviewDate = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
         } else {
             difficultyScore = max(difficultyScore, 3)
             streak = 0
             nextReviewDate = Date()
         }
+    }
+
+    /// Moves Mastered words back to Learning if they have not been reviewed within `decayDays`.
+    @MainActor
+    @discardableResult
+    static func applyMasteryDecayIfNeeded(in context: ModelContext, decayDays: Int) -> Int {
+        guard decayDays > 0 else { return 0 }
+        let cutoff = Calendar.current.date(byAdding: .day, value: -decayDays, to: Date()) ?? Date()
+        let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
+        var decayed = 0
+        for word in words where word.isMastered {
+            let referenceDate = word.lastReviewed ?? word.createdAt
+            if referenceDate < cutoff {
+                word.isMastered = false
+                word.streak = 1 // Only 2 quick refresh reviews needed to re-master
+                word.difficultyScore = 4
+                word.nextReviewDate = Date()
+                decayed += 1
+            }
+        }
+        if decayed > 0 {
+            try? context.save()
+        }
+        return decayed
     }
 
     /// Weighted random selection favoring unmastered & higher-difficulty words.

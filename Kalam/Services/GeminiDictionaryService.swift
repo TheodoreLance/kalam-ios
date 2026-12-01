@@ -191,7 +191,7 @@ enum GeminiDictionaryService {
             "counterpartPronunciation": "",
             "counterpartArabicScript": "",
             "notes": "...",
-            "matchReason": "✨ Gemini Egyptian Arabic"
+            "matchReason": "Gemini Egyptian Arabic"
           },
           "alternatives": [
             {
@@ -206,7 +206,7 @@ enum GeminiDictionaryService {
               "counterpartPronunciation": "",
               "counterpartArabicScript": "",
               "notes": "...",
-              "matchReason": "✨ Alternative match"
+              "matchReason": "Alternative match"
             }
           ]
         }
@@ -245,7 +245,7 @@ enum GeminiDictionaryService {
             let altCandidates: [SpellCheckCandidate] = (payload.alternatives ?? []).enumerated().map { idx, dto in
                 SpellCheckCandidate(
                     result: mapDTO(dto, fallbackMeaning: ""),
-                    matchReason: dto.matchReason ?? "✨ Gemini Egyptian Arabic",
+                    matchReason: dto.matchReason ?? "Gemini Egyptian Arabic",
                     score: max(0.6, 0.92 - Double(idx) * 0.08)
                 )
             }
@@ -265,7 +265,7 @@ enum GeminiDictionaryService {
                 allCandidates.insert(
                     SpellCheckCandidate(
                         result: primaryResult,
-                        matchReason: payload.primary.matchReason ?? "✨ Best Gemini Match",
+                        matchReason: payload.primary.matchReason ?? "Best Gemini Match",
                         score: 0.96
                     ),
                     at: 0

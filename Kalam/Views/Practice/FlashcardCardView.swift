@@ -31,7 +31,6 @@ struct FlashcardCardView: View {
             // Swipe feedback stamps
             swipeStampOverlay
         }
-        .animation(.spring(response: 0.42, dampingFraction: 0.78), value: isFlipped)
         .onTapGesture {
             onTap()
         }
@@ -98,15 +97,7 @@ struct FlashcardCardView: View {
 
                 Spacer()
 
-                if word.difficultyScore >= 5 {
-                    Label("Focus", systemImage: "flame.fill")
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(settings.colorTheme.accentColor)
-                        .foregroundStyle(.white)
-                        .clipShape(Capsule())
-                }
+                masteryProgressPill(onDarkCard: true)
             }
 
             Spacer()
@@ -163,7 +154,8 @@ struct FlashcardCardView: View {
             .foregroundStyle(.white.opacity(0.68))
         }
         .padding(24)
-        .frame(maxWidth: .infinity, minHeight: 350, maxHeight: 420)
+        .frame(maxWidth: .infinity)
+        .frame(height: 385)
         .background(settings.colorTheme.cardGradient)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .shadow(color: .black.opacity(0.16), radius: 14, y: 8)
@@ -186,9 +178,7 @@ struct FlashcardCardView: View {
 
                 Spacer()
 
-                Text("Streak: \(word.streak)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(settings.colorTheme.secondaryAccent)
+                masteryProgressPill(onDarkCard: false)
             }
 
             Spacer()
@@ -239,7 +229,8 @@ struct FlashcardCardView: View {
             Spacer()
         }
         .padding(24)
-        .frame(maxWidth: .infinity, minHeight: 350, maxHeight: 420)
+        .frame(maxWidth: .infinity)
+        .frame(height: 385)
         .background(Color(.secondarySystemGroupedBackground))
         .overlay(
             RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -247,6 +238,41 @@ struct FlashcardCardView: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .shadow(color: .black.opacity(0.1), radius: 12, y: 6)
+    }
+
+    @ViewBuilder
+    private func masteryProgressPill(onDarkCard: Bool) -> some View {
+        if word.isMastered {
+            Label("Mastered", systemImage: "checkmark.seal.fill")
+                .font(.caption2.weight(.bold))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(onDarkCard ? AppTheme.oliveSage : AppTheme.oliveSage.opacity(0.18))
+                .foregroundStyle(onDarkCard ? .white : AppTheme.oliveSage)
+                .clipShape(Capsule())
+        } else {
+            let filled = min(max(word.streak, 0), 3)
+            HStack(spacing: 5) {
+                HStack(spacing: 3) {
+                    ForEach(0..<3, id: \.self) { idx in
+                        Circle()
+                            .fill(
+                                idx < filled
+                                    ? (onDarkCard ? settings.colorTheme.highlightGold : AppTheme.oliveSage)
+                                    : (onDarkCard ? Color.white.opacity(0.28) : Color.secondary.opacity(0.25))
+                            )
+                            .frame(width: 6, height: 6)
+                    }
+                }
+                Text("\(filled)/3")
+                    .font(.caption2.monospacedDigit().weight(.bold))
+                    .foregroundStyle(onDarkCard ? .white.opacity(0.9) : .secondary)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(onDarkCard ? Color.white.opacity(0.14) : Color(.tertiarySystemFill))
+            .clipShape(Capsule())
+        }
     }
 
     @ViewBuilder

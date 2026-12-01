@@ -618,16 +618,16 @@ struct WordEditorSheet: View {
                                 Haptics.success()
                                 applyFields(from: gemini.outcome.primary, preserveUserMeaning: true)
                                 spellCheckCandidates = gemini.outcome.candidates
-                                autoCompleteStatus = gemini.summary ?? "✨ Gemini Egyptian Arabic Verified!"
+                                autoCompleteStatus = gemini.summary ?? "Gemini Egyptian Arabic Verified"
                             case .spellCorrected(let from, let to):
                                 Haptics.success()
                                 applyFields(from: gemini.outcome.primary, preserveUserMeaning: true)
                                 spellCheckCandidates = gemini.outcome.candidates
-                                autoCompleteStatus = gemini.summary ?? "✨ Gemini spell-checked: \"\(from)\" → \"\(to)\" (\(gemini.outcome.primary.arabicScript))."
+                                autoCompleteStatus = gemini.summary ?? "Gemini spell-checked: \"\(from)\" -> \"\(to)\" (\(gemini.outcome.primary.arabicScript))."
                             case .unsureChooseOption:
                                 Haptics.tap()
                                 spellCheckCandidates = gemini.outcome.candidates
-                                autoCompleteStatus = gemini.summary ?? "✨ Gemini found a few Egyptian Arabic possibilities — pick the right one below:"
+                                autoCompleteStatus = gemini.summary ?? "Gemini found a few Egyptian Arabic possibilities — pick the right one below:"
                             case .customUnverified:
                                 applyFields(from: gemini.outcome.primary, preserveUserMeaning: true)
                                 spellCheckCandidates = gemini.outcome.candidates

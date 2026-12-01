@@ -466,7 +466,7 @@ enum SeedData {
             pronunciation: "ham-DEL-lah as-sah-LAH-mah",
             arabicScript: "الحمد لله على السلامة",
             meaning: "Welcome back / glad you arrived safely",
-            notes: "For when someone travels 😚 (the 'l' in 3al blends into 's': as-sah-LAH-mah)",
+            notes: "For when someone travels (the 'l' in 3al blends into 's': as-sah-LAH-mah)",
             category: .greetings
         ),
         Entry(
@@ -482,7 +482,7 @@ enum SeedData {
             pronunciation: "al-LAH yeh-sal-LEM-ek",
             arabicScript: "الله يسلمك",
             meaning: "May God keep you safe",
-            notes: "Response to travel/safety wishes 🙃 (to a guy: Allah yesalemak)",
+            notes: "Response to travel/safety wishes (to a guy: Allah yesalemak)",
             category: .greetings
         ),
         Entry(

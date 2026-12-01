@@ -2,7 +2,112 @@ import SwiftData
 import SwiftUI
 import WidgetKit
 
-// MARK: - Physical Trading Card View (Front & Back Flip + Animated Foil Sheen)
+// MARK: - Dedicated "Cards & XP" Tab
+
+struct CardsAndXPTabView: View {
+    @Environment(AppSettings.self) private var settings
+
+    enum SectionTab: String, CaseIterable, Identifiable {
+        case packs = "Mystery Packs"
+        case collection = "My Cards"
+        var id: String { rawValue }
+    }
+
+    @State private var selectedSection: SectionTab = .packs
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                // Top XP, Daily Hearts & Streak Banner
+                VStack(spacing: 10) {
+                    HStack(spacing: 12) {
+                        // XP Counter
+                        HStack(spacing: 6) {
+                            Image(systemName: "star.circle.fill")
+                                .foregroundStyle(settings.colorTheme.highlightGold)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("\(settings.totalXP) XP")
+                                    .font(.headline.monospacedDigit().weight(.black))
+                                    .foregroundStyle(.white)
+                                Text("Pack: 1,000 XP")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.75))
+                            }
+                        }
+
+                        Spacer()
+
+                        // Daily Hearts (3 max — 0 Hearts loses a card)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            HStack(spacing: 4) {
+                                ForEach(0..<3, id: \.self) { idx in
+                                    Image(systemName: idx < settings.dailyHearts ? "heart.fill" : "heart")
+                                        .font(.subheadline)
+                                        .foregroundStyle(idx < settings.dailyHearts ? Color(red: 1.0, green: 0.36, blue: 0.38) : .white.opacity(0.32))
+                                }
+                            }
+                            Text("Daily Hearts")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+
+                        // Collection Progress Pill
+                        Text("\(settings.uniqueAnimalsOwnedCount)/\(AnimalCardCatalog.all.count)")
+                            .font(.caption.monospacedDigit().weight(.black))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(.white.opacity(0.18))
+                            .foregroundStyle(.white)
+                            .clipShape(Capsule())
+                    }
+
+                    if let lostBanner = settings.lostCardBanner {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.yellow)
+                            Text(lostBanner)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                            Spacer()
+                            Button {
+                                withAnimation { settings.lostCardBanner = nil }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.white.opacity(0.75))
+                            }
+                        }
+                        .padding(10)
+                        .background(Color.red.opacity(0.35))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+
+                    Picker("Section", selection: $selectedSection) {
+                        ForEach(SectionTab.allCases) { tab in
+                            Text(tab.rawValue).tag(tab)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(settings.colorTheme.cardGradient)
+
+                if selectedSection == .packs {
+                    AnimalPackShopContent(onSwitchToCollection: {
+                        withAnimation(.snappy) { selectedSection = .collection }
+                    })
+                } else {
+                    AnimalCollectionContent()
+                }
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Cards & XP")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+// MARK: - Physical Trading Card View (Equal Front/Back Height + True Black Silhouettes + Animated Foil Sheen)
 
 struct AnimalTradingCardView: View {
     @Environment(AudioManager.self) private var audioManager
@@ -15,23 +120,35 @@ struct AnimalTradingCardView: View {
     @State private var isFlipped = false
     @State private var shimmerPhase: CGFloat = -1.2
 
-    var body: some View {
-        ZStack {
-            cardFront
-                .opacity(isFlipped ? 0 : 1)
-                .rotation3DEffect(.degrees(isFlipped ? 180 : 0), axis: (x: 0, y: 1, z: 0))
+    private let fullCardHeight: CGFloat = 415
 
-            if !compact && !isLocked {
-                cardBack
-                    .opacity(isFlipped ? 1 : 0)
-                    .rotation3DEffect(.degrees(isFlipped ? 0 : -180), axis: (x: 0, y: 1, z: 0))
-            }
-        }
-        .animation(.spring(response: 0.45, dampingFraction: 0.78), value: isFlipped)
-        .onTapGesture {
-            if !compact && !isLocked {
-                Haptics.flip()
-                isFlipped.toggle()
+    var body: some View {
+        Group {
+            if compact {
+                // Compact grid cards do NOT attach their own tap gesture so parent Button/sheet taps always fire reliably.
+                cardFront
+            } else {
+                ZStack {
+                    cardFront
+                        .frame(height: fullCardHeight)
+                        .opacity(isFlipped ? 0 : 1)
+                        .rotation3DEffect(.degrees(isFlipped ? 180 : 0), axis: (x: 0, y: 1, z: 0))
+
+                    if !isLocked {
+                        cardBack
+                            .frame(height: fullCardHeight)
+                            .opacity(isFlipped ? 1 : 0)
+                            .rotation3DEffect(.degrees(isFlipped ? 0 : -180), axis: (x: 0, y: 1, z: 0))
+                    }
+                }
+                .animation(.spring(response: 0.45, dampingFraction: 0.78), value: isFlipped)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if !isLocked {
+                        Haptics.flip()
+                        isFlipped.toggle()
+                    }
+                }
             }
         }
         .onAppear {
@@ -59,7 +176,7 @@ struct AnimalTradingCardView: View {
                 Spacer(minLength: 2)
 
                 if isFoil && !isLocked {
-                    Text("✨ FOIL")
+                    Label("FOIL", systemImage: "sparkles")
                         .font(.system(size: compact ? 8 : 10, weight: .black))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -75,29 +192,34 @@ struct AnimalTradingCardView: View {
                     .foregroundStyle(.white.opacity(0.72))
             }
 
-            // Framed Open-Source Cartoon Art Window
+            // Framed Open-Source Cartoon Art Window (True Solid-Black Silhouette When Locked)
             ZStack {
                 RoundedRectangle(cornerRadius: compact ? 12 : 16, style: .continuous)
-                    .fill(card.rarity.artBackdropGradient)
+                    .fill(isLocked ? AnyShapeStyle(Color(white: 0.14)) : AnyShapeStyle(card.rarity.artBackdropGradient))
 
-                // Subtle geometric diamond watermark
-                Image(systemName: card.rarity == .ultraLegendary ? "crown.fill" : "rhombus.fill")
-                    .font(.system(size: compact ? 44 : 84))
-                    .foregroundStyle(.white.opacity(0.22))
-
-                Image(card.assetName)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(compact ? 10 : 18)
-                    .saturation(isLocked ? 0 : 1)
-                    .brightness(isLocked ? -0.65 : 0)
-                    .opacity(isLocked ? 0.32 : 1)
+                if !isLocked {
+                    Image(systemName: card.rarity == .ultraLegendary ? "crown.fill" : "rhombus.fill")
+                        .font(.system(size: compact ? 44 : 84))
+                        .foregroundStyle(.white.opacity(0.22))
+                }
 
                 if isLocked {
+                    // Solid black silhouette — zero facial details visible until collected
+                    Image(card.assetName)
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(.black)
+                        .padding(compact ? 12 : 20)
+
                     Image(systemName: "questionmark")
-                        .font(.system(size: compact ? 26 : 44, weight: .black))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .shadow(radius: 4)
+                        .font(.system(size: compact ? 24 : 42, weight: .black))
+                        .foregroundStyle(.white.opacity(0.55))
+                } else {
+                    Image(card.assetName)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(compact ? 10 : 18)
                 }
 
                 if card.rarity == .ultraLegendary && !isLocked {
@@ -117,7 +239,7 @@ struct AnimalTradingCardView: View {
             .frame(height: compact ? 92 : 178)
             .overlay(
                 RoundedRectangle(cornerRadius: compact ? 12 : 16, style: .continuous)
-                    .strokeBorder(card.rarity.borderColor.opacity(0.85), lineWidth: compact ? 1.5 : 2)
+                    .strokeBorder(isLocked ? Color.white.opacity(0.15) : card.rarity.borderColor.opacity(0.85), lineWidth: compact ? 1.5 : 2)
             )
 
             // Nameplate
@@ -125,10 +247,10 @@ struct AnimalTradingCardView: View {
                 if isLocked {
                     Text("???")
                         .font(.system(size: compact ? 15 : 22, weight: .black))
-                        .foregroundStyle(.white.opacity(0.5))
-                    Text("Open packs to discover")
-                        .font(.system(size: compact ? 9 : 12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.45))
+                    Text("Uncollected")
+                        .font(.system(size: compact ? 9 : 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.38))
                 } else {
                     Text(card.arabicScript)
                         .font(.system(size: compact ? 18 : 28, weight: .bold))
@@ -160,6 +282,10 @@ struct AnimalTradingCardView: View {
                 }
             }
 
+            if !compact {
+                Spacer(minLength: 0)
+            }
+
             // Bottom Stars / Flip hint
             if !isLocked {
                 HStack {
@@ -180,6 +306,7 @@ struct AnimalTradingCardView: View {
             }
         }
         .padding(compact ? 10 : 16)
+        .frame(maxWidth: .infinity, maxHeight: compact ? nil : fullCardHeight)
         .background(card.rarity.cardGradient)
         .overlay {
             if isFoil && !isLocked {
@@ -200,7 +327,7 @@ struct AnimalTradingCardView: View {
     }
 
     private var cardBack: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             HStack {
                 Text(card.rarity.shortLabel)
                     .font(.caption2.weight(.black))
@@ -211,16 +338,18 @@ struct AnimalTradingCardView: View {
                     .foregroundStyle(.white.opacity(0.7))
             }
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
             Image(card.assetName)
                 .resizable()
                 .scaledToFit()
                 .frame(width: 72, height: 72)
 
-            Text("\(card.franco) • \(card.arabicScript)")
+            Text("\(card.franco)  •  \(card.arabicScript)")
                 .font(.title3.weight(.bold))
                 .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
 
             Text(card.pronunciation)
                 .font(.subheadline.weight(.semibold))
@@ -230,7 +359,9 @@ struct AnimalTradingCardView: View {
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.9))
                 .multilineTextAlignment(.center)
-                .padding(14)
+                .lineLimit(4)
+                .minimumScaleFactor(0.85)
+                .padding(12)
                 .background(.white.opacity(0.10))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
@@ -245,27 +376,28 @@ struct AnimalTradingCardView: View {
                 Label("Hear Egyptian Pronunciation", systemImage: "speaker.wave.2.fill")
                     .font(.subheadline.weight(.bold))
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 9)
                     .background(.white.opacity(0.18))
                     .foregroundStyle(.white)
                     .clipShape(Capsule())
             }
             .buttonStyle(.plain)
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
             Text("Tap card to flip back")
                 .font(.caption2)
                 .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, minHeight: 360)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: fullCardHeight)
         .background(card.rarity.cardGradient)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(card.rarity.borderColor, lineWidth: 3)
+                .strokeBorder(card.rarity.borderColor, lineWidth: 3.5)
         )
+        .shadow(color: card.rarity.borderColor.opacity(0.35), radius: 14, y: 6)
     }
 
     private var foilOverlay: some View {
@@ -291,12 +423,14 @@ struct AnimalTradingCardView: View {
     }
 }
 
-// MARK: - 1,000 XP 1-Card Mystery Pack Shop
+// MARK: - 1,000 XP 1-Card Mystery Pack Content
 
-struct AnimalPackShopView: View {
+struct AnimalPackShopContent: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AppSettings.self) private var settings
     @Query private var existingWords: [VocabWord]
+
+    var onSwitchToCollection: (() -> Void)? = nil
 
     @State private var latestPull: AnimalPackPullResult?
     @State private var isRipping = false
@@ -309,45 +443,17 @@ struct AnimalPackShopView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
-                // Balance Header
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Your XP Balance")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Text("\(settings.totalXP) XP")
-                            .font(.title2.weight(.black))
-                            .foregroundStyle(settings.colorTheme.accentColor)
-                    }
-                    Spacer()
-                    NavigationLink {
-                        AnimalCollectionView()
-                    } label: {
-                        Label("My Cards (\(settings.uniqueAnimalsOwnedCount)/\(AnimalCardCatalog.all.count))", systemImage: "square.grid.2x2.fill")
-                            .font(.caption.weight(.bold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(settings.colorTheme.accentColor.opacity(0.15))
-                            .foregroundStyle(settings.colorTheme.accentColor)
-                            .clipShape(Capsule())
-                    }
-                }
-                .padding(16)
-                .background(Color(.secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-                // Mystery Pack Visual or Pulled Card
+            VStack(spacing: 18) {
                 if let pull = latestPull {
                     VStack(spacing: 14) {
                         HStack(spacing: 8) {
                             if pull.isNewCard {
-                                badgePill("NEW CARD!", color: AppTheme.oliveSage)
+                                badgePill("NEW CARD", color: AppTheme.oliveSage)
                             } else {
-                                badgePill("STAR UP ★\(pull.updatedState.starLevel)", color: .orange)
+                                badgePill("STAR LEVEL \(pull.updatedState.starLevel)", color: .orange)
                             }
                             if pull.isFoil {
-                                badgePill("✨ FOIL VARIANT!", color: .purple)
+                                badgePill("FOIL VARIANT", color: .purple)
                             }
                             if pull.xpRefunded > 0 {
                                 badgePill("+\(pull.xpRefunded) XP Refund", color: settings.colorTheme.accentColor)
@@ -360,14 +466,14 @@ struct AnimalPackShopView: View {
                             starLevel: pull.updatedState.starLevel,
                             isLocked: false
                         )
-                        .frame(maxWidth: 300)
-                        .transition(.scale(scale: 0.75).combined(with: .opacity))
+                        .frame(width: 296)
+                        .transition(.scale(scale: 0.78).combined(with: .opacity))
 
                         HStack(spacing: 10) {
                             Button {
                                 addAnimalToVault(pull.card)
                             } label: {
-                                Label("Add to Flashcards", systemImage: "plus.circle.fill")
+                                Label("Add to Vault", systemImage: "plus.circle.fill")
                                     .font(.caption.weight(.bold))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
@@ -378,10 +484,10 @@ struct AnimalPackShopView: View {
                             Button {
                                 settings.equippedMascotID = pull.card.id
                                 Haptics.success()
-                                statusMessage = "Equipped \(pull.card.franco) as your Streak Mascot!"
+                                statusMessage = "Equipped \(pull.card.franco) as your Streak Mascot."
                             } label: {
                                 Label(
-                                    settings.equippedMascotID == pull.card.id ? "Mascot ✓" : "Equip Mascot",
+                                    settings.equippedMascotID == pull.card.id ? "Mascot Equipped" : "Equip Mascot",
                                     systemImage: "sparkles"
                                 )
                                 .font(.caption.weight(.bold))
@@ -401,7 +507,7 @@ struct AnimalPackShopView: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "gift.fill")
-                        Text(isRipping ? "Opening Pack..." : "Open 1-Card Pack • \(AnimalCardStore.packCostXP) XP")
+                        Text(isRipping ? "Opening Pack..." : "Open 1-Card Pack  •  \(AnimalCardStore.packCostXP) XP")
                             .font(.headline.weight(.bold))
                     }
                     .frame(maxWidth: .infinity)
@@ -413,7 +519,7 @@ struct AnimalPackShopView: View {
                 .disabled(!canAffordPack || isRipping)
 
                 if !canAffordPack {
-                    Text("Earn \(AnimalCardStore.packCostXP - settings.totalXP) more XP from Flashcards, 5-Word Quizzes & Dialogues to open a pack!")
+                    Text("Earn \(AnimalCardStore.packCostXP - settings.totalXP) more XP from Flashcards and 5-Word Quizzes to open a pack.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -424,6 +530,20 @@ struct AnimalPackShopView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AppTheme.oliveSage)
                 }
+
+                // Daily Hearts Stakes Info Card
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Protect Your Cards with Daily Hearts", systemImage: "heart.fill")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.red)
+                    Text("Complete your daily practice goal each day to keep your 3 Hearts full. Missing a day costs 1 Heart—reaching 0 Hearts causes 1 random collected Animal Card to escape.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                 // Transparent Odds Card
                 VStack(alignment: .leading, spacing: 8) {
@@ -450,7 +570,7 @@ struct AnimalPackShopView: View {
                     }
                     Divider()
                     HStack {
-                        Text("✨ Foil Holographic Variant (any rarity)")
+                        Label("Foil Holographic Variant (any rarity)", systemImage: "sparkles")
                             .font(.caption.weight(.semibold))
                         Spacer()
                         Text("10%")
@@ -464,9 +584,6 @@ struct AnimalPackShopView: View {
             }
             .padding()
         }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("Mystery Packs")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var mysteryPackPouch: some View {
@@ -474,12 +591,12 @@ struct AnimalPackShopView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(settings.colorTheme.cardGradient)
-                    .frame(width: 230, height: 310)
+                    .frame(width: 220, height: 290)
                     .overlay(
                         RoundedRectangle(cornerRadius: 24, style: .continuous)
                             .strokeBorder(settings.colorTheme.highlightGold, lineWidth: 3)
                     )
-                    .shadow(color: settings.colorTheme.highlightGold.opacity(0.3), radius: 16, y: 8)
+                    .shadow(color: settings.colorTheme.highlightGold.opacity(0.3), radius: 14, y: 6)
 
                 VStack(spacing: 14) {
                     Text("EGYPTIAN ANIMALS")
@@ -488,14 +605,14 @@ struct AnimalPackShopView: View {
                         .foregroundStyle(settings.colorTheme.highlightGold)
 
                     Image(systemName: "sparkles")
-                        .font(.system(size: 56))
+                        .font(.system(size: 52))
                         .foregroundStyle(settings.colorTheme.highlightGold)
 
                     Text("MYSTERY PACK")
                         .font(.title2.weight(.black))
                         .foregroundStyle(.white)
 
-                    Text("1 Collectible Card\nChance for ✨ Foil")
+                    Text("1 Collectible Card\n10% Chance for Foil")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.8))
                         .multilineTextAlignment(.center)
@@ -503,7 +620,7 @@ struct AnimalPackShopView: View {
             }
             .rotationEffect(.degrees(Double(packShake)))
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
     }
 
     private func badgePill(_ text: String, color: Color) -> some View {
@@ -540,7 +657,7 @@ struct AnimalPackShopView: View {
     private func addAnimalToVault(_ card: AnimalCard) {
         let key = card.franco.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         if existingWords.contains(where: { $0.franco.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) == key }) {
-            statusMessage = "\(card.franco) is already in your Flashcard Vault!"
+            statusMessage = "\(card.franco) is already in your Flashcard Vault."
             return
         }
         let word = VocabWord(
@@ -555,24 +672,25 @@ struct AnimalPackShopView: View {
         try? modelContext.save()
         WidgetCenter.shared.reloadAllTimelines()
         Haptics.success()
-        statusMessage = "Added \(card.franco) (\(card.englishName)) to your Vault!"
+        statusMessage = "Added \(card.franco) (\(card.englishName)) to your Vault."
     }
 }
 
-// MARK: - Dedicated "My Cards" Collection Page
+// MARK: - Dedicated "My Cards" Collection Grid Content
 
-struct AnimalCollectionView: View {
+struct AnimalCollectionContent: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AppSettings.self) private var settings
     @Query private var existingWords: [VocabWord]
 
     enum CollectionFilter: String, CaseIterable, Identifiable {
         case all = "All"
+        case owned = "Owned"
         case common = "Common"
         case rare = "Rare"
         case legendary = "Legendary"
         case ultra = "Ultra"
-        case foil = "✨ Foil"
+        case foil = "Foil"
         var id: String { rawValue }
     }
 
@@ -585,6 +703,7 @@ struct AnimalCollectionView: View {
             let state = settings.animalCollection[card.id]
             switch filter {
             case .all: return true
+            case .owned: return (state?.count ?? 0) > 0
             case .common: return card.rarity == .common
             case .rare: return card.rarity == .rare
             case .legendary: return card.rarity == .legendary
@@ -601,41 +720,7 @@ struct AnimalCollectionView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
-                // Collection Progress Banner
-                VStack(spacing: 10) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Egyptian Menagerie")
-                                .font(.headline)
-                                .foregroundStyle(.white)
-                            Text("\(settings.uniqueAnimalsOwnedCount) of \(AnimalCardCatalog.all.count) unique animals collected • \(settings.packsOpenedCount) packs opened")
-                                .font(.caption)
-                                .foregroundStyle(.white.opacity(0.8))
-                        }
-                        Spacer()
-                        if let mascot = settings.equippedMascot {
-                            Image(mascot.assetName)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 38, height: 38)
-                                .padding(4)
-                                .background(.white.opacity(0.18))
-                                .clipShape(Circle())
-                        }
-                    }
-
-                    ProgressView(
-                        value: Double(settings.uniqueAnimalsOwnedCount),
-                        total: Double(max(1, AnimalCardCatalog.all.count))
-                    )
-                    .tint(settings.colorTheme.highlightGold)
-                }
-                .padding(16)
-                .background(settings.colorTheme.cardGradient)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .padding(.horizontal)
-
+            VStack(spacing: 14) {
                 // Rarity Filter Chips
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -657,33 +742,34 @@ struct AnimalCollectionView: View {
                     .padding(.horizontal)
                 }
 
-                // 2-Column Trading Card Grid
+                // 2-Column Trading Card Grid (Wrapped in Button so tapping collected cards ALWAYS opens viewer!)
                 LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(filteredCards) { card in
                         let state = settings.animalCollection[card.id]
                         let owned = (state?.count ?? 0) > 0
-                        AnimalTradingCardView(
-                            card: card,
-                            isFoil: state?.hasFoil ?? false,
-                            starLevel: state?.starLevel ?? 1,
-                            isLocked: !owned,
-                            compact: true
-                        )
-                        .onTapGesture {
+                        Button {
                             if owned {
                                 Haptics.tap()
+                                toastMessage = nil
                                 inspectedCard = card
                             }
+                        } label: {
+                            AnimalTradingCardView(
+                                card: card,
+                                isFoil: state?.hasFoil ?? false,
+                                starLevel: state?.starLevel ?? 1,
+                                isLocked: !owned,
+                                compact: true
+                            )
                         }
+                        .buttonStyle(.plain)
+                        .disabled(!owned)
                     }
                 }
                 .padding(.horizontal)
             }
             .padding(.vertical, 12)
         }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("My Cards")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $inspectedCard) { card in
             let state = settings.animalCollection[card.id] ?? OwnedAnimalCardState(count: 1)
             NavigationStack {
@@ -695,10 +781,10 @@ struct AnimalCollectionView: View {
                             starLevel: state.starLevel,
                             isLocked: false
                         )
-                        .frame(maxWidth: 310)
+                        .frame(width: 296)
                         .padding(.top, 8)
 
-                        Text("Owned: \(state.count)×" + (state.hasFoil ? " • ✨ Foil Unlocked (\(state.foilCount)×)" : ""))
+                        Text("Owned: \(state.count)x" + (state.hasFoil ? "  •  Foil Unlocked (\(state.foilCount)x)" : ""))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
 
@@ -707,11 +793,11 @@ struct AnimalCollectionView: View {
                                 settings.equippedMascotID = (settings.equippedMascotID == card.id) ? nil : card.id
                                 Haptics.success()
                                 toastMessage = settings.equippedMascotID == card.id
-                                    ? "Equipped \(card.franco) on your Streak Widget!"
+                                    ? "Equipped \(card.franco) on your Streak Widget."
                                     : "Mascot unequipped."
                             } label: {
                                 Label(
-                                    settings.equippedMascotID == card.id ? "Equipped as Streak Mascot ✓" : "Equip as Streak Mascot",
+                                    settings.equippedMascotID == card.id ? "Equipped as Streak Mascot" : "Equip as Streak Mascot",
                                     systemImage: "sparkles"
                                 )
                                 .font(.subheadline.weight(.bold))
@@ -771,6 +857,6 @@ struct AnimalCollectionView: View {
         try? modelContext.save()
         WidgetCenter.shared.reloadAllTimelines()
         Haptics.success()
-        toastMessage = "Added \(card.franco) to your Flashcard Vault!"
+        toastMessage = "Added \(card.franco) to your Flashcard Vault."
     }
 }

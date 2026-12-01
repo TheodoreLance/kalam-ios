@@ -275,13 +275,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
             let content = UNMutableNotificationContent()
             if dayOffset == 0 && currentStreak > 0 {
-                content.title = "🔥 Protect your \(currentStreak)-day Kalam streak!"
+                content.title = "Protect your \(currentStreak)-day Kalam streak!"
                 content.body = "Yalla! Just \(max(1, remainingToday)) quick word(s) left today to keep your streak alive and earn XP."
             } else if currentStreak > 0 {
-                content.title = "🔥 Keep your \(currentStreak)-day streak going!"
+                content.title = "Keep your \(currentStreak)-day streak going!"
                 content.body = "Take 2 minutes to practice Egyptian Arabic today and unlock custom app icons & themes."
             } else {
-                content.title = "🇪🇬 Start a new Kalam streak today!"
+                content.title = "Start a new Kalam streak today!"
                 content.body = "Yalla — review a few words to earn XP and start unlocking custom app icons."
             }
             content.sound = .default
@@ -300,7 +300,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     private func makeQuizContent(for word: QuizWordSnapshot) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = "Kalam Quiz 🇪🇬"
+        content.title = "Kalam Quiz"
         content.subtitle = "Long-press for actions • Tap to reveal"
         let arabicPart = word.arabicScript.isEmpty ? "" : " (\(word.arabicScript))"
         content.body = "What does \"\(word.franco)\"\(arabicPart) mean?"

@@ -263,6 +263,9 @@ enum ThemeStore {
     static let quizSprintModeKey = "kalam.pref.quizSprintMode"
     static let quizTimerSecondsKey = "kalam.pref.quizTimerSeconds"
     static let geminiEnabledKey = "kalam.pref.geminiEnabled"
+    static let masteryDecayDaysKey = "kalam.pref.masteryDecayDays"
+    static let dailyHeartsKey = "kalam.hearts.current"
+    static let lastHeartCheckDayKey = "kalam.hearts.lastCheckDay"
 
     // Streak & Prizes keys
     static let dailyStreakGoalKey = "kalam.streak.dailyGoal"
