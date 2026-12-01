@@ -35,3 +35,25 @@ struct GenderBadgeView: View {
         onDarkCard ? .white : baseTint
     }
 }
+
+/// Compact 3-heart indicator shown in the top-right toolbar across the app.
+struct DailyHeartsToolbarBadge: View {
+    let hearts: Int
+    var maxHearts: Int = 3
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(0..<maxHearts, id: \.self) { index in
+                Image(systemName: index < hearts ? "heart.fill" : "heart")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(index < hearts ? Color.red : Color.secondary.opacity(0.45))
+            }
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(Color.red.opacity(0.12))
+        .clipShape(Capsule())
+        .fixedSize()
+        .accessibilityLabel("\(hearts) of \(maxHearts) daily hearts")
+    }
+}

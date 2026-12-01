@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "2.1.1",
+          "buildVersion": "17",
+          "date": "2026-12-01T02:33:23Z",
+          "localizedDescription": "Kalam v2.1.1: Removed definition text from the back of Animal Cards, added Daily Hearts badge to the top right of every tab and to the Streak widget, rendered your equipped Animal Mascot artwork on the Streak widget, and updated the Word widget with flashcard-style Keep Studying and I Know buttons (with 3-dot mastery progress and daily goal/XP tracking).",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v2.1.1/Kalam.ipa",
+          "size": 3240262,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "2.1.0",
           "buildVersion": "16",
           "date": "2026-12-01T02:22:45Z",

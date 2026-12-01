@@ -145,6 +145,8 @@ struct FlashcardDeckView: View {
                     .fixedSize()
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    DailyHeartsToolbarBadge(hearts: settings.dailyHearts)
+
                     Button {
                         Haptics.tap()
                         showingCheatSheet = true

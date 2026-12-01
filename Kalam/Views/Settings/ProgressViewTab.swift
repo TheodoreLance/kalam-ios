@@ -172,6 +172,22 @@ struct ProgressViewTab: View {
                 }
             }
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "flame.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(settings.currentStreak > 0 ? .orange : .secondary)
+                        Text("\(settings.currentStreak)")
+                            .font(.subheadline.monospacedDigit().weight(.bold))
+                            .foregroundStyle(.primary)
+                    }
+                    .fixedSize()
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    DailyHeartsToolbarBadge(hearts: settings.dailyHearts)
+                }
+            }
         }
     }
 }

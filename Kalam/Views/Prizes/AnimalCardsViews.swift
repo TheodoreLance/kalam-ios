@@ -103,6 +103,22 @@ struct CardsAndXPTabView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Cards & XP")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "flame.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(settings.currentStreak > 0 ? .orange : .secondary)
+                        Text("\(settings.currentStreak)")
+                            .font(.subheadline.monospacedDigit().weight(.bold))
+                            .foregroundStyle(.primary)
+                    }
+                    .fixedSize()
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    DailyHeartsToolbarBadge(hearts: settings.dailyHearts)
+                }
+            }
         }
     }
 }
@@ -354,16 +370,6 @@ struct AnimalTradingCardView: View {
             Text(card.pronunciation)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(card.rarity.borderColor)
-
-            Text(card.cultureNote)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.9))
-                .multilineTextAlignment(.center)
-                .lineLimit(4)
-                .minimumScaleFactor(0.85)
-                .padding(12)
-                .background(.white.opacity(0.10))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             Button {
                 Haptics.tap()

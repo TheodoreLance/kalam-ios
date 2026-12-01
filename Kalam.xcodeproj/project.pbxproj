@@ -26,6 +26,7 @@
 		100000130000000000000001 /* FlashcardDeckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000130000000000000001 /* FlashcardDeckView.swift */; };
 		100000140000000000000001 /* ProgressViewTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000140000000000000001 /* ProgressViewTab.swift */; };
 		100000150000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 200000150000000000000001 /* Assets.xcassets */; };
+		100000990000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 200000150000000000000001 /* Assets.xcassets */; };
 		100000160000000000000001 /* KalamWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 200000210000000000000001 /* KalamWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		100000210000000000000001 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000010000000000000001 /* AppGroup.swift */; };
 		100000220000000000000001 /* VocabWord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000020000000000000001 /* VocabWord.swift */; };
@@ -366,6 +367,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				100000990000000000000001 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -441,13 +443,13 @@
 				APP_GROUP_ID = group.com.kalam.arabicvault;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 17;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2.1.0;
+				MARKETING_VERSION = 2.1.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -464,12 +466,12 @@
 				APP_GROUP_ID = group.com.kalam.arabicvault;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 17;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2.1.0;
+				MARKETING_VERSION = 2.1.1;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";

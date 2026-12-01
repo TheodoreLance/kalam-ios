@@ -127,9 +127,9 @@ struct KalamWordWidgetEntryView: View {
             Spacer(minLength: 2)
 
             HStack(spacing: 6) {
-                Button(intent: NextWordIntent()) {
-                    Label("Next", systemImage: "arrow.right")
-                        .font(.system(size: 11, weight: .semibold))
+                Button(intent: WidgetStillLearningIntent(wordID: entry.wordID)) {
+                    Label("Study", systemImage: "arrow.counterclockwise")
+                        .font(.system(size: 10, weight: .bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
                         .foregroundStyle(primaryText)
@@ -139,15 +139,15 @@ struct KalamWordWidgetEntryView: View {
                         )
                         .overlay(
                             Capsule()
-                                .strokeBorder(isFullColor ? .white.opacity(0.25) : .primary.opacity(0.45), lineWidth: 1)
+                                .strokeBorder(isFullColor ? .white.opacity(0.28) : .primary.opacity(0.45), lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
 
-                Button(intent: MarkMasteredIntent(wordID: entry.wordID)) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 10)
+                Button(intent: WidgetKnowItIntent(wordID: entry.wordID)) {
+                    Label("Know", systemImage: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
                         .foregroundStyle(primaryText)
                         .widgetAccentable()
@@ -192,9 +192,7 @@ struct KalamWordWidgetEntryView: View {
 
                 Spacer(minLength: 4)
 
-                Text("\(entry.learningRemaining) left")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(secondaryText.opacity(0.85))
+                wordMasteryDots
 
                 Button(intent: ToggleMeaningIntent()) {
                     Image(systemName: entry.hideMeaning ? "eye.slash.fill" : "eye.fill")
@@ -248,8 +246,8 @@ struct KalamWordWidgetEntryView: View {
             Spacer(minLength: 2)
 
             HStack(spacing: 10) {
-                Button(intent: NextWordIntent()) {
-                    Label("Next Word", systemImage: "arrow.triangle.2.circlepath")
+                Button(intent: WidgetStillLearningIntent(wordID: entry.wordID)) {
+                    Label("Keep Studying", systemImage: "arrow.counterclockwise.circle.fill")
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
@@ -265,8 +263,8 @@ struct KalamWordWidgetEntryView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button(intent: MarkMasteredIntent(wordID: entry.wordID)) {
-                    Label("Mastered", systemImage: "checkmark.seal.fill")
+                Button(intent: WidgetKnowItIntent(wordID: entry.wordID)) {
+                    Label("I Know", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
@@ -313,6 +311,8 @@ struct KalamWordWidgetEntryView: View {
                 }
 
                 Spacer(minLength: 4)
+
+                wordMasteryDots
 
                 Link(destination: URL(string: "kalam://quick-add")!) {
                     Image(systemName: "plus.circle.fill")
@@ -419,10 +419,10 @@ struct KalamWordWidgetEntryView: View {
                 .frame(height: 6)
             }
 
-            // Bottom action buttons with generous symmetric clearance
+            // Bottom flashcard-style action buttons
             HStack(spacing: 10) {
-                Button(intent: NextWordIntent()) {
-                    Label("Next Word", systemImage: "arrow.triangle.2.circlepath")
+                Button(intent: WidgetStillLearningIntent(wordID: entry.wordID)) {
+                    Label("Keep Studying", systemImage: "arrow.counterclockwise.circle.fill")
                         .font(.caption.weight(.bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
@@ -438,8 +438,8 @@ struct KalamWordWidgetEntryView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button(intent: MarkMasteredIntent(wordID: entry.wordID)) {
-                    Label("Mastered", systemImage: "checkmark.seal.fill")
+                Button(intent: WidgetKnowItIntent(wordID: entry.wordID)) {
+                    Label("I Know", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
@@ -513,6 +513,25 @@ struct KalamWordWidgetEntryView: View {
             .containerBackground(for: .widget) {
                 Color.clear
             }
+    }
+
+    @ViewBuilder
+    private var wordMasteryDots: some View {
+        let filled = entry.isMastered ? 3 : min(max(entry.streak, 0), 3)
+        HStack(spacing: 3) {
+            ForEach(0..<3, id: \.self) { idx in
+                Circle()
+                    .fill(
+                        idx < filled
+                            ? accentHighlight
+                            : (isFullColor ? Color.white.opacity(0.28) : Color.primary.opacity(0.25))
+                    )
+                    .frame(width: 5, height: 5)
+            }
+            Text("\(filled)/3")
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .foregroundStyle(secondaryText)
+        }
     }
 
     @ViewBuilder

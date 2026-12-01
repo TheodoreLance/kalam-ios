@@ -12,6 +12,8 @@ struct KalamWordEntry: TimelineEntry {
     let notes: String
     let category: String
     let gender: WordGender
+    let streak: Int
+    let isMastered: Bool
     let hideMeaning: Bool
     let learningRemaining: Int
     let masteredCount: Int
@@ -30,6 +32,8 @@ struct KalamWordEntry: TimelineEntry {
         notes: "Said when someone arrives safely from a trip",
         category: WordCategory.greetings.rawValue,
         gender: .neutral,
+        streak: 1,
+        isMastered: false,
         hideMeaning: true,
         learningRemaining: 102,
         masteredCount: 0,
@@ -112,6 +116,8 @@ struct KalamWidgetProvider: TimelineProvider {
             notes: word.notes,
             category: word.category,
             gender: word.gender,
+            streak: word.streak,
+            isMastered: word.isMastered,
             hideMeaning: hideMeaning,
             learningRemaining: learningCount,
             masteredCount: masteredCount,

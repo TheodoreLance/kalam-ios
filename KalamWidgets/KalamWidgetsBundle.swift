@@ -23,8 +23,10 @@ struct StreakWidgetEntry: TimelineEntry {
     let dailyGoal: Int
     let totalXP: Int
     let freezes: Int
+    let dailyHearts: Int
     let goalMetToday: Bool
     let mascotName: String?
+    let mascotAssetName: String?
     let theme: KalamColorTheme
 
     var progress: Double {
@@ -47,8 +49,10 @@ struct StreakWidgetProvider: TimelineProvider {
             dailyGoal: 5,
             totalXP: 240,
             freezes: 1,
+            dailyHearts: 3,
             goalMetToday: false,
             mascotName: "2otta",
+            mascotAssetName: "Animal-cat",
             theme: ThemeStore.currentTheme
         )
     }
@@ -71,6 +75,8 @@ struct StreakWidgetProvider: TimelineProvider {
         let todayReviews = (storedDay == todayStr) ? d.integer(forKey: ThemeStore.todayReviewsKey) : 0
         let lastDoneDay = d.string(forKey: ThemeStore.lastStreakDayKey) ?? ""
         let dailyGoal = d.object(forKey: ThemeStore.dailyStreakGoalKey) == nil ? 5 : max(1, d.integer(forKey: ThemeStore.dailyStreakGoalKey))
+        let hearts = d.object(forKey: ThemeStore.dailyHeartsKey) == nil ? 3 : max(0, min(3, d.integer(forKey: ThemeStore.dailyHeartsKey)))
+        let equipped = AnimalCardStore.equippedMascot
 
         return StreakWidgetEntry(
             date: .now,
@@ -80,8 +86,10 @@ struct StreakWidgetProvider: TimelineProvider {
             dailyGoal: dailyGoal,
             totalXP: d.integer(forKey: ThemeStore.totalXPKey),
             freezes: d.object(forKey: ThemeStore.streakFreezeCountKey) == nil ? 1 : d.integer(forKey: ThemeStore.streakFreezeCountKey),
+            dailyHearts: hearts,
             goalMetToday: lastDoneDay == todayStr,
-            mascotName: AnimalCardStore.equippedMascot?.franco,
+            mascotName: equipped?.franco,
+            mascotAssetName: equipped?.assetName,
             theme: ThemeStore.currentTheme
         )
     }
@@ -100,7 +108,7 @@ struct KalamStreakWidget: Widget {
             KalamStreakWidgetView(entry: entry)
         }
         .configurationDisplayName("Kalam Streak")
-        .description("Track your daily Egyptian Arabic streak, goal progress, and XP at a glance.")
+        .description("Track your daily Egyptian Arabic streak, hearts, equipped mascot, and XP at a glance.")
         .supportedFamilies([
             .systemSmall,
             .systemMedium,
@@ -133,44 +141,68 @@ struct KalamStreakWidgetView: View {
         .widgetURL(URL(string: "kalam://practice"))
     }
 
+    private var heartsRow: some View {
+        HStack(spacing: 2) {
+            ForEach(0..<3, id: \.self) { index in
+                Image(systemName: index < entry.dailyHearts ? "heart.fill" : "heart")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(
+                        index < entry.dailyHearts
+                            ? Color(red: 1.0, green: 0.38, blue: 0.40)
+                            : Color.white.opacity(0.32)
+                    )
+            }
+        }
+    }
+
     private var smallView: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
                 HStack(spacing: 4) {
                     Image(systemName: "flame.fill")
-                        .font(.subheadline.weight(.bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(entry.currentStreak > 0 ? .orange : .white.opacity(0.45))
                     Text("STREAK")
-                        .font(.system(size: 10, weight: .heavy))
+                        .font(.system(size: 9, weight: .heavy))
                         .foregroundStyle(.white.opacity(0.75))
                 }
                 Spacer()
-                if let mascot = entry.mascotName {
-                    Text(mascot)
-                        .font(.system(size: 9, weight: .bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.white.opacity(0.16))
-                        .foregroundStyle(entry.theme.highlightGold)
-                        .clipShape(Capsule())
-                }
-                if entry.goalMetToday {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.caption)
-                        .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 0.55))
-                }
+                heartsRow
             }
 
             Spacer(minLength: 0)
 
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(entry.currentStreak)")
-                    .font(.system(size: 40, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                    .minimumScaleFactor(0.7)
-                Text(entry.currentStreak == 1 ? "day" : "days")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(entry.theme.highlightGold)
+            HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text("\(entry.currentStreak)")
+                        .font(.system(size: 36, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .minimumScaleFactor(0.7)
+                    Text(entry.currentStreak == 1 ? "day" : "days")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(entry.theme.highlightGold)
+                }
+
+                Spacer(minLength: 0)
+
+                if let assetName = entry.mascotAssetName {
+                    VStack(spacing: 1) {
+                        Image(assetName)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 40, height: 40)
+                            .padding(3)
+                            .background(.white.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                        if let name = entry.mascotName {
+                            Text(name)
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(entry.theme.highlightGold)
+                                .lineLimit(1)
+                        }
+                    }
+                }
             }
 
             Spacer(minLength: 0)
@@ -205,75 +237,92 @@ struct KalamStreakWidgetView: View {
     }
 
     private var mediumView: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     Image(systemName: "flame.fill")
-                        .font(.headline)
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(entry.currentStreak > 0 ? .orange : .white.opacity(0.45))
-                    Text("KALAM STREAK")
+                    Text("STREAK")
                         .font(.system(size: 10, weight: .heavy))
                         .foregroundStyle(.white.opacity(0.75))
+                    Spacer(minLength: 2)
+                    heartsRow
                 }
 
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("\(entry.currentStreak)")
-                        .font(.system(size: 42, weight: .black, design: .rounded))
+                        .font(.system(size: 38, weight: .black, design: .rounded))
                         .foregroundStyle(.white)
                     Text(entry.currentStreak == 1 ? "day" : "days")
-                        .font(.subheadline.weight(.bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(entry.theme.highlightGold)
                 }
 
                 Spacer(minLength: 0)
 
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Label("\(entry.totalXP) XP", systemImage: "star.fill")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(entry.theme.highlightGold)
-                    Text("•")
-                        .foregroundStyle(.white.opacity(0.4))
-                    Label("Best \(entry.longestStreak)d", systemImage: "trophy.fill")
+                    Label("\(entry.longestStreak)d", systemImage: "trophy.fill")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.8))
                 }
             }
 
-            Spacer(minLength: 0)
+            if let assetName = entry.mascotAssetName {
+                VStack(spacing: 4) {
+                    Image(assetName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 54, height: 54)
+                        .padding(6)
+                        .background(.white.opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    if let name = entry.mascotName {
+                        Text(name)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(entry.theme.highlightGold)
+                            .lineLimit(1)
+                    }
+                }
+            }
 
             // Circular progress ring for today's goal
             ZStack {
                 Circle()
-                    .stroke(.white.opacity(0.16), lineWidth: 9)
+                    .stroke(.white.opacity(0.16), lineWidth: 8)
                 Circle()
                     .trim(from: 0, to: entry.progress)
                     .stroke(
                         entry.goalMetToday ? Color(red: 0.45, green: 0.85, blue: 0.55) : Color.orange,
-                        style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                        style: StrokeStyle(lineWidth: 8, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
 
                 VStack(spacing: 1) {
                     if entry.goalMetToday {
                         Image(systemName: "checkmark")
-                            .font(.title3.weight(.black))
+                            .font(.headline.weight(.black))
                             .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 0.55))
                         Text("DONE")
-                            .font(.system(size: 9, weight: .heavy))
+                            .font(.system(size: 8, weight: .heavy))
                             .foregroundStyle(.white.opacity(0.85))
                     } else {
                         Text("\(entry.todayReviews)/\(entry.dailyGoal)")
-                            .font(.system(size: 17, weight: .black, design: .rounded))
+                            .font(.system(size: 15, weight: .black, design: .rounded))
                             .foregroundStyle(.white)
                         Text("TODAY")
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 7.5, weight: .bold))
                             .foregroundStyle(.white.opacity(0.75))
                     }
                 }
             }
-            .frame(width: 86, height: 86)
+            .frame(width: 76, height: 76)
         }
-        .padding(16)
+        .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .containerBackground(for: .widget) {
             entry.theme.cardGradient
@@ -302,6 +351,13 @@ struct KalamStreakWidgetView: View {
                     .font(.caption.weight(.bold))
                 Text("\(entry.currentStreak)-Day Streak")
                     .font(.headline.weight(.bold))
+                Spacer()
+                HStack(spacing: 1) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 9))
+                    Text("\(entry.dailyHearts)")
+                        .font(.caption2.monospacedDigit().weight(.bold))
+                }
             }
             ProgressView(value: entry.progress)
             Text(entry.goalMetToday ? "Goal met! • \(entry.totalXP) XP" : "\(entry.todayReviews)/\(entry.dailyGoal) today • \(entry.totalXP) XP")

@@ -7,6 +7,44 @@ enum QuickAddLaunchKey {
     static let pendingAction = "kalam.launch.pendingAction"
 }
 
+/// Shared helper so widget flashcard reviews ("I Know" / "Keep Studying") count toward daily goal, streak, and XP.
+private enum WidgetPracticeRecorder {
+    static func recordReview(xp: Int) {
+        let d = AppGroup.sharedDefaults
+        let today = dayString(for: Date())
+        let storedDay = d.string(forKey: ThemeStore.todayReviewsDayKey) ?? ""
+        let currentTodayCount = (storedDay == today) ? d.integer(forKey: ThemeStore.todayReviewsKey) : 0
+        let newTodayCount = currentTodayCount + 1
+
+        d.set(today, forKey: ThemeStore.todayReviewsDayKey)
+        d.set(newTodayCount, forKey: ThemeStore.todayReviewsKey)
+
+        let currentXP = d.integer(forKey: ThemeStore.totalXPKey)
+        d.set(currentXP + xp, forKey: ThemeStore.totalXPKey)
+
+        let goal = d.object(forKey: ThemeStore.dailyStreakGoalKey) == nil ? 5 : max(1, d.integer(forKey: ThemeStore.dailyStreakGoalKey))
+        let lastStreakDay = d.string(forKey: ThemeStore.lastStreakDayKey) ?? ""
+        if newTodayCount >= goal && lastStreakDay != today {
+            let newStreak = d.integer(forKey: ThemeStore.currentStreakKey) + 1
+            let longest = max(d.integer(forKey: ThemeStore.longestStreakKey), newStreak)
+            d.set(newStreak, forKey: ThemeStore.currentStreakKey)
+            d.set(longest, forKey: ThemeStore.longestStreakKey)
+            d.set(today, forKey: ThemeStore.lastStreakDayKey)
+            d.set(currentXP + xp + 25, forKey: ThemeStore.totalXPKey)
+
+            let currentHearts = d.object(forKey: ThemeStore.dailyHeartsKey) == nil ? 3 : d.integer(forKey: ThemeStore.dailyHeartsKey)
+            if currentHearts < 3 {
+                d.set(min(3, currentHearts + 1), forKey: ThemeStore.dailyHeartsKey)
+            }
+        }
+    }
+
+    private static func dayString(for date: Date) -> String {
+        let comps = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", comps.year ?? 0, comps.month ?? 0, comps.day ?? 0)
+    }
+}
+
 /// Picks a new weighted-random unmastered word and updates all widgets.
 struct NextWordIntent: AppIntent {
     static var title: LocalizedStringResource = "Next Arabic Word"
@@ -67,6 +105,96 @@ struct MarkMasteredIntent: AppIntent {
             match.setMastered(true)
             try? context.save()
         }
+
+        if let nextWord = VocabWord.pickWeightedWord(from: words, excluding: targetUUID) {
+            defaults.set(nextWord.id.uuidString, forKey: AppGroup.currentWidgetWordIDKey)
+        } else {
+            defaults.removeObject(forKey: AppGroup.currentWidgetWordIDKey)
+        }
+        defaults.set(true, forKey: AppGroup.widgetHideMeaningKey)
+
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
+/// Flashcard-style "I Know" action directly from the Home Screen widget (3x in a row promotes to Mastered).
+struct WidgetKnowItIntent: AppIntent {
+    static var title: LocalizedStringResource = "I Know This Word"
+    static var description = IntentDescription("Marks the displayed word as known (3 in a row to Master) and advances to the next word.")
+
+    @Parameter(title: "Word ID")
+    var wordID: String
+
+    init() {
+        self.wordID = ""
+    }
+
+    init(wordID: String) {
+        self.wordID = wordID
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let container = AppGroup.makeModelContainer()
+        let context = container.mainContext
+        let defaults = AppGroup.sharedDefaults
+
+        let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
+        let targetUUID = UUID(uuidString: wordID)
+        var xp = 15
+
+        if let targetUUID, let match = words.first(where: { $0.id == targetUUID }) {
+            let justMastered = match.markKnowIt()
+            if justMastered { xp = 25 }
+            try? context.save()
+        }
+
+        WidgetPracticeRecorder.recordReview(xp: xp)
+
+        if let nextWord = VocabWord.pickWeightedWord(from: words, excluding: targetUUID) {
+            defaults.set(nextWord.id.uuidString, forKey: AppGroup.currentWidgetWordIDKey)
+        } else {
+            defaults.removeObject(forKey: AppGroup.currentWidgetWordIDKey)
+        }
+        defaults.set(true, forKey: AppGroup.widgetHideMeaningKey)
+
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
+/// Flashcard-style "Keep Studying" action directly from the Home Screen widget.
+struct WidgetStillLearningIntent: AppIntent {
+    static var title: LocalizedStringResource = "Keep Studying This Word"
+    static var description = IntentDescription("Marks the displayed word for more practice and advances to the next word.")
+
+    @Parameter(title: "Word ID")
+    var wordID: String
+
+    init() {
+        self.wordID = ""
+    }
+
+    init(wordID: String) {
+        self.wordID = wordID
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let container = AppGroup.makeModelContainer()
+        let context = container.mainContext
+        let defaults = AppGroup.sharedDefaults
+
+        let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
+        let targetUUID = UUID(uuidString: wordID)
+
+        if let targetUUID, let match = words.first(where: { $0.id == targetUUID }) {
+            match.markStillLearning()
+            try? context.save()
+        }
+
+        WidgetPracticeRecorder.recordReview(xp: 10)
 
         if let nextWord = VocabWord.pickWeightedWord(from: words, excluding: targetUUID) {
             defaults.set(nextWord.id.uuidString, forKey: AppGroup.currentWidgetWordIDKey)
