@@ -1226,7 +1226,7 @@ struct QuizSprintView: View {
                 sprintTimer?.invalidate()
                 let bonus = (selectedMode == .arcadeHearts && !failedArcade) ? 40 : 20
                 xpGained += bonus
-                settings.recordPracticeActivity(xp: bonus, countsTowardGoal: false)
+                settings.recordQuizCompleted(xp: bonus)
                 withAnimation(.spring) { finished = true }
             }
         }
@@ -1299,7 +1299,7 @@ struct QuizSprintView: View {
             if matchedIDs.count == sprintWords.count {
                 sprintTimer?.invalidate()
                 xpGained += 25
-                settings.recordPracticeActivity(xp: 25, countsTowardGoal: false)
+                settings.recordQuizCompleted(xp: 25)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                     withAnimation(.spring) { finished = true }
                 }

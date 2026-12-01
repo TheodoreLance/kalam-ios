@@ -109,6 +109,11 @@ final class VocabWord {
     var needsExtraStudy: Bool = false
     var studyAgainClearStreak: Int = 0
 
+    // v2.2 FSRS spaced repetition fields (defaulted for lightweight migration)
+    var fsrsStability: Double = 0.0
+    var fsrsDifficulty: Double = 5.0
+    var fsrsLapses: Int = 0
+
     // Spaced repetition & mastery fields
     var isMastered: Bool
     var difficultyScore: Int
@@ -199,15 +204,57 @@ final class VocabWord {
         !isMastered && nextReviewDate <= Date()
     }
 
-    /// Weighted sampling weight so "Study Again" & tougher ("Still Learning") words
-    /// surface first in flashcards, quick quizzes, notifications, and Home/Lock Screen widgets.
+    /// FSRS power-law forgetting curve: estimated probability (0.0...1.0) of recalling this word right now.
+    var retrievability: Double {
+        guard timesReviewed > 0 else { return isMastered ? 0.90 : 0.0 }
+        let stability = fsrsStability > 0 ? fsrsStability : (isMastered ? 14.0 : max(0.5, Double(streak + 1)))
+        let elapsedDays = max(0.0, Date().timeIntervalSince(lastReviewed ?? createdAt) / 86_400.0)
+        return pow(1.0 + elapsedDays / (9.0 * max(stability, 0.1)), -1.0)
+    }
+
+    var retentionPercent: Int {
+        Int((retrievability * 100.0).rounded())
+    }
+
+    /// Research-backed FSRS + Interleaving sampling weight:
+    /// Prioritizes (1) Study Again / lapsed words, (2) FSRS due words closest to forgetting,
+    /// (3) seen learning words, interleaved smoothly with (4) unseen new words.
     var selectionWeight: Int {
         if needsExtraStudy {
-            return max(25, difficultyScore * 4 + 20)
+            return max(35, Int(fsrsDifficulty * 4.0) + 25)
         }
         if isMastered { return 0 }
-        let dueBonus = isDueForReview ? 3 : 0
-        return max(1, difficultyScore * 2 + dueBonus)
+        if timesReviewed > 0 && isDueForReview {
+            let urgency = Int((1.0 - retrievability) * 30.0)
+            return max(12, urgency + 12 + difficultyScore)
+        }
+        if timesReviewed == 0 {
+            return 6
+        }
+        return max(2, difficultyScore)
+    }
+
+    /// Updates FSRS Stability, Difficulty, Lapses, and Next Review Date after a recall attempt.
+    private func applyFSRSRating(recalled: Bool) {
+        let now = Date()
+        if recalled {
+            if fsrsStability <= 0.0 {
+                fsrsStability = 1.0
+            } else {
+                let r = retrievability
+                let difficultyFactor = max(1.15, (11.0 - fsrsDifficulty) * 0.34)
+                let desirableDifficultyBonus = 1.0 + (1.0 - r) * 1.6
+                fsrsStability = min(365.0, fsrsStability * difficultyFactor * desirableDifficultyBonus)
+            }
+            fsrsDifficulty = max(1.0, fsrsDifficulty - 0.35)
+            let intervalDays = max(1.0, fsrsStability)
+            nextReviewDate = now.addingTimeInterval(intervalDays * 86_400.0)
+        } else {
+            fsrsLapses += 1
+            fsrsDifficulty = min(10.0, fsrsDifficulty + 0.85)
+            fsrsStability = max(0.25, fsrsStability * 0.35)
+            nextReviewDate = Calendar.current.date(byAdding: .minute, value: 10, to: now) ?? now
+        }
     }
 
     /// Flags a word into the "Study Again" priority list after a wrong answer or timeout.
@@ -218,15 +265,17 @@ final class VocabWord {
         streak = 0
         timesReviewed += 1
         difficultyScore = min(10, max(difficultyScore + 3, 7))
+        applyFSRSRating(recalled: false)
         lastReviewed = Date()
         nextReviewDate = Date()
     }
 
-    /// Records a correct answer in a quiz sprint; 2 consecutive correct clears "Study Again",
-    /// and 3 consecutive correct promotes the word to Mastered.
+    /// Records a correct answer in a quiz sprint or speaking test; 2 consecutive clears "Study Again",
+    /// and 3 consecutive promotes the word to Mastered under FSRS.
     @discardableResult
     func markCorrectInQuiz() -> Bool {
         let wasMastered = isMastered
+        applyFSRSRating(recalled: true)
         timesReviewed += 1
         streak += 1
         lastReviewed = Date()
@@ -242,7 +291,8 @@ final class VocabWord {
             isMastered = true
             needsExtraStudy = false
             difficultyScore = 0
-            nextReviewDate = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
+            fsrsStability = max(fsrsStability, 10.0)
+            nextReviewDate = Date().addingTimeInterval(fsrsStability * 86_400.0)
             return true
         }
         return !wasMastered && isMastered
@@ -254,16 +304,16 @@ final class VocabWord {
         streak = 0
         timesReviewed += 1
         difficultyScore = min(10, difficultyScore + 2)
+        applyFSRSRating(recalled: false)
         lastReviewed = Date()
-        nextReviewDate = Calendar.current.date(byAdding: .minute, value: 10, to: Date()) ?? Date()
     }
 
     /// Called when user taps or swipes "Know It" during flashcard practice.
-    /// 3 consecutive "Know It" answers promotes the word to Mastered.
-    /// Returns `true` if this review just promoted the word to Mastered.
+    /// Updates FSRS Stability/Difficulty and promotes to Mastered at 3 consecutive recalls.
     @discardableResult
     func markKnowIt() -> Bool {
         let wasMastered = isMastered
+        applyFSRSRating(recalled: true)
         timesReviewed += 1
         streak += 1
         if needsExtraStudy {
@@ -276,21 +326,17 @@ final class VocabWord {
         difficultyScore = max(1, difficultyScore - 1)
         lastReviewed = Date()
 
-        switch streak {
-        case 1:
-            nextReviewDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-        case 2:
-            nextReviewDate = Calendar.current.date(byAdding: .day, value: 3, to: Date()) ?? Date()
-        default:
+        if streak >= 3 {
             isMastered = true
             needsExtraStudy = false
             difficultyScore = 0
-            nextReviewDate = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
+            fsrsStability = max(fsrsStability, 10.0)
+            nextReviewDate = Date().addingTimeInterval(fsrsStability * 86_400.0)
         }
         return !wasMastered && isMastered
     }
 
-    /// Explicit toggle from Vault detail or Widget "Mastered" button.
+    /// Explicit toggle from Vault detail or Widget.
     func setMastered(_ mastered: Bool) {
         isMastered = mastered
         lastReviewed = Date()
@@ -298,15 +344,18 @@ final class VocabWord {
             difficultyScore = 0
             streak = max(streak, 3)
             needsExtraStudy = false
-            nextReviewDate = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
+            fsrsStability = max(fsrsStability, 14.0)
+            nextReviewDate = Date().addingTimeInterval(fsrsStability * 86_400.0)
         } else {
             difficultyScore = max(difficultyScore, 3)
             streak = 0
+            fsrsStability = max(0.5, fsrsStability * 0.4)
             nextReviewDate = Date()
         }
     }
 
-    /// Moves Mastered words back to Learning if they have not been reviewed within `decayDays`.
+    /// FSRS forgetting-curve decay: moves Mastered words back to Learning when live Retrievability
+    /// drops below 85% or exceeds the configured `decayDays` window.
     @MainActor
     @discardableResult
     static func applyMasteryDecayIfNeeded(in context: ModelContext, decayDays: Int) -> Int {
@@ -316,10 +365,12 @@ final class VocabWord {
         var decayed = 0
         for word in words where word.isMastered {
             let referenceDate = word.lastReviewed ?? word.createdAt
-            if referenceDate < cutoff {
+            let belowFSRSThreshold = (word.fsrsStability > 0 && word.retrievability < 0.85)
+            if belowFSRSThreshold || referenceDate < cutoff {
                 word.isMastered = false
-                word.streak = 1 // Only 2 quick refresh reviews needed to re-master
+                word.streak = 1 // 2 quick active recalls needed to re-master
                 word.difficultyScore = 4
+                word.fsrsStability = max(1.5, word.fsrsStability * 0.5)
                 word.nextReviewDate = Date()
                 decayed += 1
             }

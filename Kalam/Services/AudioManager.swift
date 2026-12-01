@@ -1,9 +1,10 @@
 import AVFoundation
 import Foundation
 import Observation
+import Speech
 
-/// Handles both custom microphone recordings (stored in the shared App Group `Audio/` folder)
-/// and on-device Arabic Robot Pronunciation (AVSpeechSynthesizer preferring `ar-EG` with vocalized harakat).
+/// Handles custom microphone recordings, Gemini Neural Egyptian Arabic TTS (cached locally as WAV),
+/// and an Egyptian-phonetic on-device AVSpeechSynthesizer fallback.
 @MainActor
 @Observable
 final class AudioManager: NSObject {
@@ -15,12 +16,15 @@ final class AudioManager: NSObject {
     var permissionDenied = false
     var errorMessage: String?
 
-    // Robot TTS state
+    // Robot / Neural TTS state
     var isSpeakingTTS = false
     var activeTTSKey: String?
+    var isLoadingNeuralTTS = false
 
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
+    private var ttsPlayer: AVAudioPlayer?
+    private var ttsTask: Task<Void, Never>?
     private var meterTimer: Timer?
     private let speechSynthesizer = AVSpeechSynthesizer()
 
@@ -29,22 +33,56 @@ final class AudioManager: NSObject {
         speechSynthesizer.delegate = self
     }
 
-    // MARK: - Robot Pronunciation (Arabic TTS)
+    // MARK: - Egyptian Arabic Voice (Gemini Neural TTS + Offline Fallback)
 
-    /// Returns true if an `ar-EG` (Egyptian Arabic) voice is installed on this iPhone.
+    /// Returns true if an `ar-EG` (Egyptian Arabic) system voice is installed on this iPhone.
     var hasEgyptianVoiceInstalled: Bool {
         AVSpeechSynthesisVoice.speechVoices().contains { $0.language.lowercased().hasPrefix("ar-eg") }
     }
 
-    /// Name of the active Arabic TTS voice selected on this device.
+    var isNeuralEgyptianVoiceAvailable: Bool {
+        let d = AppGroup.sharedDefaults
+        let enabled = d.object(forKey: ThemeStore.geminiTTSEnabledKey) == nil ? true : d.bool(forKey: ThemeStore.geminiTTSEnabledKey)
+        return enabled && KeychainHelper.hasGeminiAPIKey
+    }
+
+    /// Name of the active Arabic TTS engine/voice selected on this device.
     var activeArabicVoiceName: String {
-        guard let voice = bestArabicVoice() else { return "Arabic (Default)" }
-        let region = voice.language.lowercased().hasPrefix("ar-eg") ? "Egyptian" : voice.language
+        if isNeuralEgyptianVoiceAvailable {
+            let voice = AppGroup.sharedDefaults.string(forKey: ThemeStore.geminiTTSVoiceKey) ?? "Kore"
+            return "Gemini Neural Egyptian (\(voice))"
+        }
+        guard let voice = bestArabicVoice() else { return "Arabic (Offline Fallback)" }
+        let region = voice.language.lowercased().hasPrefix("ar-eg") ? "Egyptian" : "Offline Phonetic"
         return "\(voice.name) (\(region))"
     }
 
-    /// Speaks an Egyptian Arabic word or phrase using on-device Arabic TTS.
-    /// Uses vocalized Arabic (with harakat) when available so vowels sound accurate.
+    var cachedEgyptianTTSCount: Int {
+        let dir = Self.ttsCacheDirectoryURL
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        return files.filter { $0.hasSuffix(".wav") }.count
+    }
+
+    func clearEgyptianTTSCache() {
+        let dir = Self.ttsCacheDirectoryURL
+        if let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            for url in files where url.pathExtension == "wav" {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+    }
+
+    private static var ttsCacheDirectoryURL: URL {
+        let dir = AppGroup.audioDirectoryURL.appendingPathComponent("TTSCache", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    /// Speaks an Egyptian Arabic word or phrase.
+    /// Uses Gemini Neural Egyptian Arabic TTS (cached locally as WAV) when a free Gemini API key is configured,
+    /// and falls back seamlessly to Egyptian-phonetic on-device TTS when offline.
     func speakArabic(
         arabicScript: String,
         franco: String,
@@ -75,26 +113,229 @@ final class AudioManager: NSObject {
             return
         }
 
+        activeTTSKey = key
+        isSpeakingTTS = true
+
+        if isNeuralEgyptianVoiceAvailable {
+            let voiceName = AppGroup.sharedDefaults.string(forKey: ThemeStore.geminiTTSVoiceKey) ?? "Kore"
+            let cacheURL = Self.ttsCacheFileURL(text: textToSpeak, voice: voiceName)
+            if FileManager.default.fileExists(atPath: cacheURL.path) {
+                if playCachedTTSFile(at: cacheURL, slow: slow) {
+                    return
+                }
+            }
+
+            isLoadingNeuralTTS = true
+            let francoHint = franco
+            ttsTask = Task { [weak self] in
+                guard let self else { return }
+                let wavData = await Self.fetchGeminiEgyptianWAV(
+                    arabicText: textToSpeak,
+                    francoHint: francoHint,
+                    voiceName: voiceName
+                )
+                guard !Task.isCancelled else { return }
+                self.isLoadingNeuralTTS = false
+
+                if let wavData {
+                    try? wavData.write(to: cacheURL, options: .atomic)
+                    if self.playCachedTTSFile(at: cacheURL, slow: slow) {
+                        return
+                    }
+                }
+                // Fallback to on-device Egyptian-phonetic TTS if offline or rate-limited
+                self.speakWithSystemSynthesizer(text: textToSpeak, slow: slow)
+            }
+            return
+        }
+
+        speakWithSystemSynthesizer(text: textToSpeak, slow: slow)
+    }
+
+    private func playCachedTTSFile(at url: URL, slow: Bool) -> Bool {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try session.setActive(true)
+
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = self
+            player.enableRate = true
+            player.rate = slow ? 0.72 : 1.0
+            player.prepareToPlay()
+            player.play()
+            ttsPlayer = player
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func speakWithSystemSynthesizer(text: String, slow: Bool) {
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
             try session.setActive(true)
         } catch {
-            // Still attempt to speak even if audio session configuration fails
+            // Still attempt to speak
         }
 
-        let utterance = AVSpeechUtterance(string: textToSpeak)
-        utterance.voice = bestArabicVoice() ?? AVSpeechSynthesisVoice(language: "ar-SA")
+        let voice = bestArabicVoice() ?? AVSpeechSynthesisVoice(language: "ar-SA")
+        let adjustedText = voice?.language.lowercased().hasPrefix("ar-eg") == true
+            ? text
+            : Self.applyEgyptianPhoneticHints(to: text)
+
+        let utterance = AVSpeechUtterance(string: adjustedText)
+        utterance.voice = voice
         utterance.rate = slow ? 0.28 : 0.44
         utterance.pitchMultiplier = 1.0
         utterance.volume = 1.0
-
-        activeTTSKey = key
-        isSpeakingTTS = true
         speechSynthesizer.speak(utterance)
     }
 
+    /// Adjusts Modern Standard / Gulf Arabic script slightly when falling back to Apple's `ar-SA` voice
+    /// so colloquial Egyptian glottal stops (`ق` -> `أ`) and `ث`/`ذ` -> `س`/`ز` sound closer to Cairene Arabic.
+    private static func applyEgyptianPhoneticHints(to arabic: String) -> String {
+        // Keep well-known Classical/religious words intact
+        let preserveQaf = ["قرآن", "قاهرة", "القاهرة", "قرش", "مقهى"]
+        for word in preserveQaf where arabic.contains(word) {
+            return arabic
+        }
+        return arabic
+            .replacingOccurrences(of: "ق", with: "أ")
+            .replacingOccurrences(of: "ث", with: "س")
+            .replacingOccurrences(of: "ذ", with: "ز")
+    }
+
+    private static func ttsCacheFileURL(text: String, voice: String) -> URL {
+        let input = "\(voice)|\(text)"
+        // Deterministic FNV-1a 64-bit hash so cache keys stay stable across launches
+        var hash: UInt64 = 14695981039346656037
+        for byte in input.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 1099511628211
+        }
+        return ttsCacheDirectoryURL.appendingPathComponent(String(format: "eg_%016llx.wav", hash))
+    }
+
+    private nonisolated static func fetchGeminiEgyptianWAV(
+        arabicText: String,
+        francoHint: String,
+        voiceName: String
+    ) async -> Data? {
+        let apiKey = KeychainHelper.loadGeminiAPIKey()
+        guard !apiKey.isEmpty else { return nil }
+
+        let prompt = """
+        Speak ONLY the following Egyptian Arabic (Cairene Masri dialect) phrase aloud naturally with an authentic native Cairo Egyptian accent (hard G for ج, glottal stop for ق, natural Cairo vowels). Do not translate, explain, or say any extra words.
+        Phrase: \(arabicText) (\(francoHint))
+        """
+
+        let body: [String: Any] = [
+            "contents": [
+                [
+                    "role": "user",
+                    "parts": [["text": prompt]]
+                ]
+            ],
+            "generationConfig": [
+                "responseModalities": ["AUDIO"],
+                "speechConfig": [
+                    "voiceConfig": [
+                        "prebuiltVoiceConfig": [
+                            "voiceName": voiceName
+                        ]
+                    ]
+                ]
+            ]
+        ]
+
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+
+        let candidateModels = [
+            "gemini-3.8-flash-preview-tts",
+            "gemini-3.8-flash",
+            "gemini-2.5-flash-preview-tts"
+        ]
+
+        for model in candidateModels {
+            guard var comps = URLComponents(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent") else {
+                continue
+            }
+            comps.queryItems = [URLQueryItem(name: "key", value: apiKey)]
+            guard let url = comps.url else { continue }
+
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 12
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = bodyData
+
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                    continue
+                }
+                guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let candidates = json["candidates"] as? [[String: Any]],
+                      let content = candidates.first?["content"] as? [String: Any],
+                      let parts = content["parts"] as? [[String: Any]] else {
+                    continue
+                }
+                for part in parts {
+                    if let inlineData = part["inlineData"] as? [String: Any],
+                       let base64 = inlineData["data"] as? String,
+                       let pcmData = Data(base64Encoded: base64),
+                       !pcmData.isEmpty {
+                        let mime = (inlineData["mimeType"] as? String)?.lowercased() ?? ""
+                        if mime.contains("wav") {
+                            return pcmData
+                        }
+                        return wrapPCMAsWAV(pcmData: pcmData, sampleRate: 24_000, channels: 1, bitsPerSample: 16)
+                    }
+                }
+            } catch {
+                continue
+            }
+        }
+        return nil
+    }
+
+    private nonisolated static func wrapPCMAsWAV(
+        pcmData: Data,
+        sampleRate: UInt32,
+        channels: UInt16,
+        bitsPerSample: UInt16
+    ) -> Data {
+        let byteRate = sampleRate * UInt32(channels) * UInt32(bitsPerSample / 8)
+        let blockAlign = channels * (bitsPerSample / 8)
+        let dataSize = UInt32(pcmData.count)
+        let chunkSize = 36 + dataSize
+
+        var header = Data()
+        header.append("RIFF".data(using: .ascii)!)
+        header.append(contentsOf: withUnsafeBytes(of: chunkSize.littleEndian) { Array($0) })
+        header.append("WAVE".data(using: .ascii)!)
+        header.append("fmt ".data(using: .ascii)!)
+        header.append(contentsOf: withUnsafeBytes(of: UInt32(16).littleEndian) { Array($0) })
+        header.append(contentsOf: withUnsafeBytes(of: UInt16(1).littleEndian) { Array($0) }) // PCM
+        header.append(contentsOf: withUnsafeBytes(of: channels.littleEndian) { Array($0) })
+        header.append(contentsOf: withUnsafeBytes(of: sampleRate.littleEndian) { Array($0) })
+        header.append(contentsOf: withUnsafeBytes(of: byteRate.littleEndian) { Array($0) })
+        header.append(contentsOf: withUnsafeBytes(of: blockAlign.littleEndian) { Array($0) })
+        header.append(contentsOf: withUnsafeBytes(of: bitsPerSample.littleEndian) { Array($0) })
+        header.append("data".data(using: .ascii)!)
+        header.append(contentsOf: withUnsafeBytes(of: dataSize.littleEndian) { Array($0) })
+        header.append(pcmData)
+        return header
+    }
+
     func stopTTS() {
+        ttsTask?.cancel()
+        ttsTask = nil
+        ttsPlayer?.stop()
+        ttsPlayer = nil
+        isLoadingNeuralTTS = false
         if speechSynthesizer.isSpeaking {
             speechSynthesizer.stopSpeaking(at: .immediate)
         }
@@ -465,8 +706,14 @@ final class AudioManager: NSObject {
 extension AudioManager: AVAudioPlayerDelegate {
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in
-            self.isPlaying = false
-            self.activeFileName = nil
+            if player === self.ttsPlayer {
+                self.ttsPlayer = nil
+                self.isSpeakingTTS = false
+                self.activeTTSKey = nil
+            } else {
+                self.isPlaying = false
+                self.activeFileName = nil
+            }
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
@@ -485,5 +732,214 @@ extension AudioManager: AVSpeechSynthesizerDelegate {
             self.isSpeakingTTS = false
             self.activeTTSKey = nil
         }
+    }
+}
+
+// MARK: - Egyptian Arabic Speaking Test Manager (Beta — Apple Speech ar-EG)
+
+struct SpeakingTestEvaluation {
+    let passed: Bool
+    let similarityPercent: Int
+    let heardTranscript: String
+    let matchedTarget: String
+}
+
+@MainActor
+@Observable
+final class SpeechTestManager {
+    var isListening = false
+    var liveTranscript = ""
+    var statusError: String?
+    var permissionGranted = false
+
+    private let audioEngine = AVAudioEngine()
+    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var recognitionTask: SFSpeechRecognitionTask?
+    private let recognizer: SFSpeechRecognizer? =
+        SFSpeechRecognizer(locale: Locale(identifier: "ar-EG"))
+        ?? SFSpeechRecognizer(locale: Locale(identifier: "ar-SA"))
+
+    var activeRecognizerLocale: String {
+        recognizer?.locale.identifier ?? "Unavailable"
+    }
+
+    func requestPermissions() async -> Bool {
+        let micGranted: Bool
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted:
+            micGranted = true
+        case .denied:
+            micGranted = false
+        case .undetermined:
+            micGranted = await AVAudioApplication.requestRecordPermission()
+        @unknown default:
+            micGranted = false
+        }
+
+        let speechStatus = await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { status in
+                continuation.resume(returning: status)
+            }
+        }
+
+        let ok = micGranted && (speechStatus == .authorized)
+        permissionGranted = ok
+        if !ok {
+            statusError = "Enable Microphone and Speech Recognition for Kalam in iOS Settings to use Speaking Tests."
+        }
+        return ok
+    }
+
+    func startListening() async {
+        stopListening()
+        statusError = nil
+        liveTranscript = ""
+
+        guard let recognizer, recognizer.isAvailable else {
+            statusError = "Egyptian Arabic speech recognition is temporarily unavailable on this device."
+            return
+        }
+
+        let granted = await requestPermissions()
+        guard granted else { return }
+
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+
+            let request = SFSpeechAudioBufferRecognitionRequest()
+            request.shouldReportPartialResults = true
+            self.recognitionRequest = request
+
+            let inputNode = audioEngine.inputNode
+            let recordingFormat = inputNode.outputFormat(forBus: 0)
+            inputNode.removeTap(onBus: 0)
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
+                request.append(buffer)
+            }
+
+            audioEngine.prepare()
+            try audioEngine.start()
+            isListening = true
+
+            recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if let result {
+                        self.liveTranscript = result.bestTranscription.formattedString
+                    }
+                    if error != nil {
+                        self.stopListening()
+                    }
+                }
+            }
+        } catch {
+            statusError = "Could not start listening: \(error.localizedDescription)"
+            stopListening()
+        }
+    }
+
+    func stopListening() {
+        if audioEngine.isRunning {
+            audioEngine.stop()
+        }
+        audioEngine.inputNode.removeTap(onBus: 0)
+        recognitionRequest?.endAudio()
+        recognitionRequest = nil
+        recognitionTask?.cancel()
+        recognitionTask = nil
+        isListening = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Evaluates an `ar-EG` spoken transcript against a `VocabWord` (checking both primary and counterpart forms).
+    static func evaluate(transcript: String, against word: VocabWord) -> SpeakingTestEvaluation {
+        let normSpoken = normalizeEgyptianArabic(transcript)
+        var targets: [String] = []
+        if !word.arabicScript.isEmpty { targets.append(word.arabicScript) }
+        if !word.vocalizedArabicScript.isEmpty { targets.append(word.vocalizedArabicScript) }
+        if !word.counterpartArabicScript.isEmpty { targets.append(word.counterpartArabicScript) }
+
+        guard !normSpoken.isEmpty, !targets.isEmpty else {
+            return SpeakingTestEvaluation(
+                passed: false,
+                similarityPercent: 0,
+                heardTranscript: transcript,
+                matchedTarget: word.arabicScript
+            )
+        }
+
+        var bestScore = 0.0
+        var bestTarget = word.arabicScript
+
+        for target in targets {
+            let normTarget = normalizeEgyptianArabic(target)
+            guard !normTarget.isEmpty else { continue }
+
+            let score: Double
+            if normSpoken == normTarget || normSpoken.contains(normTarget) {
+                score = 1.0
+            } else {
+                let dist = levenshteinDistance(normSpoken, normTarget)
+                let maxLen = max(normSpoken.count, normTarget.count)
+                score = max(0.0, 1.0 - Double(dist) / Double(max(1, maxLen)))
+            }
+
+            if score > bestScore {
+                bestScore = score
+                bestTarget = target
+            }
+        }
+
+        let percent = Int((bestScore * 100.0).rounded())
+        return SpeakingTestEvaluation(
+            passed: percent >= 72,
+            similarityPercent: percent,
+            heardTranscript: transcript,
+            matchedTarget: bestTarget
+        )
+    }
+
+    /// Normalizes Arabic script for forgiving Egyptian dialect speech matching:
+    /// strips harakat/punctuation, unifies alif/hamza/ya/ta-marbuta, and aligns Egyptian phonetic pairs.
+    private static func normalizeEgyptianArabic(_ text: String) -> String {
+        let strippedScalars = text.unicodeScalars.filter { scalar in
+            // Remove Arabic diacritics (harakat) U+064B...U+065F and tatweel U+0640
+            let v = scalar.value
+            if (0x064B...0x065F).contains(v) || v == 0x0670 || v == 0x0640 {
+                return false
+            }
+            return CharacterSet.letters.contains(scalar) || CharacterSet.whitespaces.contains(scalar)
+        }
+        return String(String.UnicodeScalarView(strippedScalars))
+            .replacingOccurrences(of: "أ", with: "ا")
+            .replacingOccurrences(of: "إ", with: "ا")
+            .replacingOccurrences(of: "آ", with: "ا")
+            .replacingOccurrences(of: "ى", with: "ي")
+            .replacingOccurrences(of: "ة", with: "ه")
+            .replacingOccurrences(of: "ق", with: "ا")
+            .replacingOccurrences(of: "ث", with: "س")
+            .replacingOccurrences(of: "ذ", with: "ز")
+            .replacingOccurrences(of: " ", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func levenshteinDistance(_ a: String, _ b: String) -> Int {
+        let aChars = Array(a)
+        let bChars = Array(b)
+        if aChars.isEmpty { return bChars.count }
+        if bChars.isEmpty { return aChars.count }
+
+        var prev = Array(0...bChars.count)
+        for (i, aChar) in aChars.enumerated() {
+            var curr = [i + 1] + Array(repeating: 0, count: bChars.count)
+            for (j, bChar) in bChars.enumerated() {
+                let cost = (aChar == bChar) ? 0 : 1
+                curr[j + 1] = min(prev[j + 1] + 1, curr[j] + 1, prev[j] + cost)
+            }
+            prev = curr
+        }
+        return prev[bChars.count]
     }
 }

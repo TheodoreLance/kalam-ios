@@ -64,7 +64,7 @@ struct ProgressViewTab: View {
                                 Text(
                                     settings.isGoalMetToday
                                         ? "Today's Goal Complete"
-                                        : "Today's Goal: \(settings.todayReviewsCount) / \(settings.dailyStreakGoal)"
+                                        : "Words \(settings.todayReviewsCount)/\(settings.dailyStreakGoal) • Quizzes \(settings.todayQuizzesCount)/\(settings.dailyQuizGoal)"
                                 )
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.white.opacity(0.92))
@@ -123,7 +123,7 @@ struct ProgressViewTab: View {
                     } label: {
                         SettingsRowLabel(
                             title: "Streaks & Notifications",
-                            subtitle: "Goal \(settings.dailyStreakGoal)/day • \(settings.dailyQuizEnabled ? "\(settings.dailyQuizPerDay)x quizzes/day" : "Quizzes off")",
+                            subtitle: "Goal \(settings.dailyStreakGoal) words + \(settings.dailyQuizGoal) quizzes/day",
                             icon: "bell.badge.fill",
                             tint: .orange
                         )
@@ -403,6 +403,8 @@ struct AppearanceSettingsView: View {
 struct StudySettingsView: View {
     @Environment(AppSettings.self) private var settings
 
+    @State private var showingSpeakingBeta = false
+
     private let quizTimerOptions = [30, 45, 60, 90]
     private let decayDayOptions = [7, 14, 30]
 
@@ -411,15 +413,31 @@ struct StudySettingsView: View {
 
         List {
             Section {
-                Picker("Mastery Decay Window", selection: $bindableSettings.masteryDecayDays) {
+                Picker("Max Decay Window", selection: $bindableSettings.masteryDecayDays) {
                     ForEach(decayDayOptions, id: \.self) { days in
                         Text("\(days) days").tag(days)
                     }
                 }
             } header: {
-                Text("Mastery & Retention")
+                Text("FSRS Spaced Repetition & Retention")
             } footer: {
-                Text("Tap Know It or answer right in a quiz 3 times in a row to Master a word. If a Mastered word goes unreviewed for \(settings.masteryDecayDays) days, it automatically moves back to Learning for review.")
+                Text("Powered by FSRS (Free Spaced Repetition Scheduler). Every word tracks Stability, Difficulty, and live Retrievability. Recalling a word 3 times promotes it to Mastered; if its estimated retention drops below 85% or exceeds \(settings.masteryDecayDays) days without review, it automatically returns to Learning.")
+            }
+
+            Section {
+                Toggle("Enable Speaking Tests (Beta)", isOn: $bindableSettings.speakingTestBetaEnabled)
+
+                Button {
+                    Haptics.tap()
+                    showingSpeakingBeta = true
+                } label: {
+                    Label("Try Speaking Test Now (Beta)", systemImage: "waveform.badge.mic")
+                        .fontWeight(.semibold)
+                }
+            } header: {
+                Text("Beta Lab")
+            } footer: {
+                Text("Practice speaking Egyptian Arabic aloud using Apple's built-in ar-EG speech recognition. Enabling this also adds a quick Speaking Test mic button to the Practice tab.")
             }
 
             Section("5-Word Quiz Sprint") {
@@ -449,6 +467,9 @@ struct StudySettingsView: View {
         }
         .navigationTitle("Study & Quizzes")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingSpeakingBeta) {
+            SpeakingTestBetaView()
+        }
     }
 }
 
@@ -462,7 +483,8 @@ struct NotificationsSettingsView: View {
     @State private var statusBanner: String?
 
     private let frequencyOptions = [1, 2, 3, 4, 6, 8, 12]
-    private let dailyGoalOptions = [3, 5, 10, 15, 20]
+    private let dailyGoalOptions = [5, 10, 15, 20, 30, 50]
+    private let dailyQuizGoalOptions = [1, 3, 5, 8, 10, 12]
 
     private var streakReminderTimeBinding: Binding<Date> {
         Binding(
@@ -520,10 +542,24 @@ struct NotificationsSettingsView: View {
 
         List {
             Section {
-                Picker("Daily Streak Goal", selection: $bindableSettings.dailyStreakGoal) {
+                Picker("Daily Word Goal", selection: $bindableSettings.dailyStreakGoal) {
                     ForEach(dailyGoalOptions, id: \.self) { goal in
                         Text("\(goal) words / day").tag(goal)
                     }
+                }
+
+                Picker("Daily Quiz Goal", selection: $bindableSettings.dailyQuizGoal) {
+                    ForEach(dailyQuizGoalOptions, id: \.self) { goal in
+                        Text("\(goal) quizzes / day").tag(goal)
+                    }
+                }
+
+                HStack {
+                    Label("Today's Progress", systemImage: "chart.bar.fill")
+                    Spacer()
+                    Text("\(settings.todayReviewsCount)/\(settings.dailyStreakGoal) words • \(settings.todayQuizzesCount)/\(settings.dailyQuizGoal) quizzes")
+                        .font(.caption.monospacedDigit().weight(.bold))
+                        .foregroundStyle(settings.colorTheme.accentColor)
                 }
 
                 HStack {
@@ -554,7 +590,7 @@ struct NotificationsSettingsView: View {
             } header: {
                 Text("Daily Goal & Hearts")
             } footer: {
-                Text("Missing your daily goal deducts 1 Heart. Reaching 0 Hearts releases 1 random collected Animal Card and resets your Hearts to 3. Completing your daily goal protects your Hearts and restores +1 Heart up to 3. Earn a Streak Freeze every 7 days.")
+                Text("Complete both \(settings.dailyStreakGoal) word reviews and \(settings.dailyQuizGoal) quizzes each day to extend your streak and protect your 3 Daily Hearts. Missing your daily goal deducts 1 Heart; hitting 0 Hearts releases 1 random collected Animal Card and resets Hearts to 3.")
             }
 
             Section {
@@ -714,17 +750,62 @@ struct NotificationsSettingsView: View {
 
 struct AIDictionarySettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(AudioManager.self) private var audioManager
 
     @State private var geminiKeyInput = KeychainHelper.loadGeminiAPIKey()
     @State private var isTestingGemini = false
     @State private var statusBanner: String?
     @State private var showingCheatSheet = false
     @State private var showingSpellCheckSheet = false
+    @State private var cachedClipsCount = 0
+
+    private let neuralVoiceOptions = ["Kore", "Puck", "Fenrir", "Aoede", "Charon"]
 
     var body: some View {
         @Bindable var bindableSettings = settings
 
         List {
+            Section {
+                Toggle("Use Gemini Neural Egyptian Voice", isOn: $bindableSettings.geminiTTSEnabled)
+
+                Picker("Neural Voice", selection: $bindableSettings.geminiTTSVoice) {
+                    ForEach(neuralVoiceOptions, id: \.self) { voice in
+                        Text(voice).tag(voice)
+                    }
+                }
+
+                HStack {
+                    Text("Active Voice Engine")
+                    Spacer()
+                    Text(audioManager.activeArabicVoiceName)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                HStack {
+                    Text("Cached Offline Egyptian Clips")
+                    Spacer()
+                    Text("\(cachedClipsCount)")
+                        .font(.caption.monospacedDigit().weight(.bold))
+                        .foregroundStyle(settings.colorTheme.accentColor)
+                }
+
+                if cachedClipsCount > 0 {
+                    Button(role: .destructive) {
+                        audioManager.clearEgyptianTTSCache()
+                        cachedClipsCount = audioManager.cachedEgyptianTTSCount
+                        statusBanner = "Cleared cached Egyptian Arabic voice clips."
+                    } label: {
+                        Label("Clear Voice Cache", systemImage: "trash")
+                    }
+                }
+            } header: {
+                Text("Authentic Egyptian Arabic Voice (TTS)")
+            } footer: {
+                Text("Uses Gemini 3.8 Flash TTS with your free API key to speak authentic Cairene Egyptian Arabic (hard G for ج, glottal stop for ق) and caches each clip locally for instant offline playback. Falls back to phonetic on-device Arabic when offline.")
+            }
+
             Section {
                 Toggle("Use Gemini AI Spell-Checker", isOn: $bindableSettings.geminiEnabled)
 
@@ -812,6 +893,9 @@ struct AIDictionarySettingsView: View {
         }
         .navigationTitle("AI & Dictionary")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            cachedClipsCount = audioManager.cachedEgyptianTTSCount
+        }
         .sheet(isPresented: $showingCheatSheet) {
             FrancoCheatSheetView()
         }
@@ -1474,5 +1558,323 @@ struct VaultSpellCheckSheet: View {
         Haptics.success()
         banner = "Fixed \(count) word(s) to verified Egyptian Arabic spelling."
         runAudit()
+    }
+}
+
+// MARK: - Egyptian Arabic Speaking Test (Beta)
+
+struct SpeakingTestBetaView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Environment(AppSettings.self) private var settings
+    @Environment(AudioManager.self) private var audioManager
+    @Query private var allWords: [VocabWord]
+
+    @State private var speechManager = SpeechTestManager()
+    @State private var sessionWords: [VocabWord] = []
+    @State private var currentIndex = 0
+    @State private var recallMode = false // false = Read Aloud, true = English-Only Recall
+    @State private var evaluation: SpeakingTestEvaluation?
+    @State private var passedCount = 0
+    @State private var finished = false
+
+    private var currentWord: VocabWord? {
+        guard currentIndex >= 0 && currentIndex < sessionWords.count else { return nil }
+        return sessionWords[currentIndex]
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                settings.colorTheme.cardGradient
+                    .ignoresSafeArea()
+
+                if finished {
+                    summaryView
+                } else if let word = currentWord {
+                    practiceView(for: word)
+                } else {
+                    ProgressView()
+                        .tint(.white)
+                }
+            }
+            .navigationTitle("Speaking Test (Beta)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") {
+                        speechManager.stopListening()
+                        audioManager.stopAllAudio()
+                        dismiss()
+                    }
+                    .foregroundStyle(.white)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Haptics.tap()
+                        recallMode.toggle()
+                    } label: {
+                        Text(recallMode ? "Recall Mode" : "Read Aloud")
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(.white.opacity(0.18))
+                            .foregroundStyle(.white)
+                            .clipShape(Capsule())
+                    }
+                }
+            }
+            .onAppear {
+                if sessionWords.isEmpty {
+                    startSession()
+                }
+            }
+            .onDisappear {
+                speechManager.stopListening()
+                audioManager.stopAllAudio()
+            }
+        }
+    }
+
+    private func practiceView(for word: VocabWord) -> some View {
+        VStack(spacing: 18) {
+            HStack {
+                Text("Word \(currentIndex + 1) of \(sessionWords.count)")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.85))
+                Spacer()
+                Text("Locale: \(speechManager.activeRecognizerLocale)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+            .padding(.horizontal)
+
+            // Prompt Card
+            VStack(spacing: 10) {
+                Text(recallMode ? "SAY THIS IN EGYPTIAN ARABIC" : "READ ALOUD IN EGYPTIAN ARABIC")
+                    .font(.caption2.weight(.heavy))
+                    .foregroundStyle(settings.colorTheme.highlightGold)
+
+                Text(word.meaning)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+
+                if !recallMode || evaluation != nil {
+                    if !word.arabicScript.isEmpty {
+                        Text(word.arabicScript)
+                            .font(.system(size: 32, weight: .bold))
+                            .foregroundStyle(.white)
+                            .environment(\.layoutDirection, .rightToLeft)
+                    }
+                    Text(word.franco)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(settings.colorTheme.highlightGold)
+                    if !word.pronunciation.isEmpty {
+                        Text(word.pronunciation)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                            .background(.black.opacity(0.22))
+                            .clipShape(Capsule())
+                    }
+                }
+
+                Button {
+                    Haptics.tap()
+                    audioManager.speakArabic(
+                        arabicScript: word.arabicScript,
+                        franco: word.franco,
+                        vocalizedArabic: word.vocalizedArabicScript,
+                        key: "speak-beta-\(word.id.uuidString)"
+                    )
+                } label: {
+                    Label("Hear Egyptian Pronunciation", systemImage: "speaker.wave.2.fill")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.white.opacity(0.18))
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+            .padding(22)
+            .frame(maxWidth: .infinity)
+            .background(.white.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding(.horizontal)
+
+            // Live transcript / feedback box
+            VStack(spacing: 8) {
+                if let error = speechManager.statusError {
+                    Text(error)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.yellow)
+                        .multilineTextAlignment(.center)
+                } else if let eval = evaluation {
+                    HStack(spacing: 6) {
+                        Image(systemName: eval.passed ? "checkmark.circle.fill" : "arrow.counterclockwise.circle.fill")
+                            .foregroundStyle(eval.passed ? Color(red: 0.45, green: 0.88, blue: 0.56) : .orange)
+                        Text(eval.passed ? "Great pronunciation! (\(eval.similarityPercent)% match)" : "Almost! (\(eval.similarityPercent)% match) — try again or continue")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                    }
+                    if !eval.heardTranscript.isEmpty {
+                        Text("Heard: \(eval.heardTranscript)")
+                            .font(.headline)
+                            .foregroundStyle(settings.colorTheme.highlightGold)
+                            .environment(\.layoutDirection, .rightToLeft)
+                    }
+                } else if speechManager.isListening {
+                    Text(speechManager.liveTranscript.isEmpty ? "Listening in Egyptian Arabic..." : speechManager.liveTranscript)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                } else {
+                    Text("Tap the microphone, speak the phrase, then tap Stop to grade.")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.78))
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 74)
+            .background(.black.opacity(0.22))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal)
+
+            Spacer(minLength: 4)
+
+            // Mic button
+            Button {
+                Haptics.tap()
+                if speechManager.isListening {
+                    let transcript = speechManager.liveTranscript
+                    speechManager.stopListening()
+                    gradeTranscript(transcript, for: word)
+                } else {
+                    audioManager.stopAllAudio()
+                    evaluation = nil
+                    Task {
+                        await speechManager.startListening()
+                    }
+                }
+            } label: {
+                VStack(spacing: 6) {
+                    Image(systemName: speechManager.isListening ? "stop.circle.fill" : "mic.circle.fill")
+                        .font(.system(size: 56))
+                        .foregroundStyle(speechManager.isListening ? Color.red : settings.colorTheme.highlightGold)
+                    Text(speechManager.isListening ? "Tap to Stop & Grade" : "Tap to Speak")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .buttonStyle(.plain)
+
+            // Next / Skip controls
+            HStack(spacing: 12) {
+                Button {
+                    advanceWord()
+                } label: {
+                    Text(evaluation == nil ? "Skip" : "Next Word")
+                        .font(.headline.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(.white)
+                        .foregroundStyle(settings.colorTheme.secondaryAccent)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 12)
+        }
+        .padding(.top, 10)
+    }
+
+    private var summaryView: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "waveform.badge.mic")
+                .font(.system(size: 56))
+                .foregroundStyle(settings.colorTheme.highlightGold)
+
+            Text("Speaking Test Complete")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.white)
+
+            Text("You passed \(passedCount) of \(sessionWords.count) spoken phrases (+25 XP & +1 Quiz toward today's goal).")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.86))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+
+            Button {
+                Haptics.tap()
+                startSession()
+            } label: {
+                Text("Practice 5 More Words")
+                    .font(.headline.weight(.bold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(.white)
+                    .foregroundStyle(settings.colorTheme.secondaryAccent)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .padding(.horizontal, 24)
+
+            Button("Done") {
+                dismiss()
+            }
+            .foregroundStyle(.white.opacity(0.85))
+        }
+    }
+
+    private func startSession() {
+        speechManager.stopListening()
+        finished = false
+        currentIndex = 0
+        passedCount = 0
+        evaluation = nil
+
+        let pool = allWords.filter { !$0.arabicScript.isEmpty }
+        var remaining = pool
+        var picked: [VocabWord] = []
+        while picked.count < min(5, pool.count), !remaining.isEmpty {
+            if let next = VocabWord.pickWeightedWord(from: remaining) {
+                picked.append(next)
+                remaining.removeAll { $0.id == next.id }
+            } else {
+                break
+            }
+        }
+        sessionWords = picked
+    }
+
+    private func gradeTranscript(_ transcript: String, for word: VocabWord) {
+        let result = SpeechTestManager.evaluate(transcript: transcript, against: word)
+        evaluation = result
+        if result.passed {
+            Haptics.success()
+            passedCount += 1
+            _ = word.markCorrectInQuiz()
+            try? modelContext.save()
+            settings.recordPracticeActivity(xp: 15, countsTowardGoal: true)
+        } else {
+            Haptics.learning()
+        }
+    }
+
+    private func advanceWord() {
+        speechManager.stopListening()
+        evaluation = nil
+        if currentIndex + 1 < sessionWords.count {
+            currentIndex += 1
+        } else {
+            settings.recordQuizCompleted(xp: 25)
+            finished = true
+        }
     }
 }

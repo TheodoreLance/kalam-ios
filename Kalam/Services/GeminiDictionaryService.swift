@@ -58,7 +58,7 @@ enum KeychainHelper {
 /// Calls Google Gemini Flash (free tier via Google AI Studio) to spell-check, verify,
 /// and auto-complete spoken Cairene Egyptian Arabic words & Franco-Arabic phrases.
 enum GeminiDictionaryService {
-    private static let modelName = "gemini-2.5-flash"
+    private static let modelName = "gemini-3.8-flash"
 
     struct GeminiEntryDTO: Decodable {
         let franco: String

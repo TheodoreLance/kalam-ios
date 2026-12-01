@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "2.2.0",
+          "buildVersion": "18",
+          "date": "2026-12-01T16:15:28Z",
+          "localizedDescription": "Kalam v2.2.0: Upgraded daily streak requirement to 20 words + 8 quizzes/day (with dual progress in app & Streak widget), upgraded core learning scheduler to research-backed FSRS (Stability, Difficulty, Retrievability & automatic forgetting-curve decay), switched Gemini AI to gemini-3.8-flash, added Gemini Neural Egyptian Arabic TTS with local offline WAV caching and improved phonetic fallback, and added Egyptian Arabic Speaking Tests (Beta) in Settings.",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v2.2.0/Kalam.ipa",
+          "size": 3306848,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "2.1.1",
           "buildVersion": "17",
           "date": "2026-12-01T02:33:23Z",

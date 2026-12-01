@@ -14,6 +14,7 @@ struct FlashcardDeckView: View {
     @State private var includeMastered = false
     @State private var englishFirst = false
     @State private var showingCheatSheet = false
+    @State private var showingSpeakingBeta = false
 
     @State private var sessionWordIDs: [UUID] = []
     @State private var currentIndex = 0
@@ -147,6 +148,17 @@ struct FlashcardDeckView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     DailyHeartsToolbarBadge(hearts: settings.dailyHearts)
 
+                    if settings.speakingTestBetaEnabled {
+                        Button {
+                            Haptics.tap()
+                            showingSpeakingBeta = true
+                        } label: {
+                            Image(systemName: "waveform.badge.mic")
+                                .foregroundStyle(settings.colorTheme.accentColor)
+                        }
+                        .accessibilityLabel("Speaking Test Beta")
+                    }
+
                     Button {
                         Haptics.tap()
                         showingCheatSheet = true
@@ -172,6 +184,9 @@ struct FlashcardDeckView: View {
             }
             .sheet(isPresented: $showingCheatSheet) {
                 FrancoCheatSheetView()
+            }
+            .sheet(isPresented: $showingSpeakingBeta) {
+                SpeakingTestBetaView()
             }
             .onAppear {
                 if sessionWordIDs.isEmpty && !sessionFinished {
@@ -265,9 +280,9 @@ struct FlashcardDeckView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("\(knownCount) known")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.oliveSage)
+                Text("Today: \(settings.todayReviewsCount)/\(settings.dailyStreakGoal)W • \(settings.todayQuizzesCount)/\(settings.dailyQuizGoal)Q")
+                    .font(.caption2.monospacedDigit().weight(.bold))
+                    .foregroundStyle(settings.isGoalMetToday ? AppTheme.oliveSage : settings.colorTheme.accentColor)
             }
             ProgressView(value: Double(min(currentIndex, sessionWordIDs.count)), total: Double(max(1, sessionWordIDs.count)))
                 .tint(settings.colorTheme.accentColor)

@@ -38,7 +38,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Kalam uses the microphone so you can record spoken Egyptian Arabic pronunciations for your vocabulary cards.</string>
+	<string>Kalam uses the microphone so you can record spoken Egyptian Arabic pronunciations and practice speaking tests.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Kalam uses Egyptian Arabic speech recognition to grade your pronunciation during Speaking Tests.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

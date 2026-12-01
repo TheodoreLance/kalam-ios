@@ -22,9 +22,12 @@ private enum WidgetPracticeRecorder {
         let currentXP = d.integer(forKey: ThemeStore.totalXPKey)
         d.set(currentXP + xp, forKey: ThemeStore.totalXPKey)
 
-        let goal = d.object(forKey: ThemeStore.dailyStreakGoalKey) == nil ? 5 : max(1, d.integer(forKey: ThemeStore.dailyStreakGoalKey))
+        let goal = d.object(forKey: ThemeStore.dailyStreakGoalKey) == nil ? 20 : max(1, d.integer(forKey: ThemeStore.dailyStreakGoalKey))
+        let quizGoal = d.object(forKey: ThemeStore.dailyQuizGoalKey) == nil ? 8 : max(1, d.integer(forKey: ThemeStore.dailyQuizGoalKey))
+        let storedQuizDay = d.string(forKey: ThemeStore.todayQuizzesDayKey) ?? ""
+        let todayQuizzes = (storedQuizDay == today) ? d.integer(forKey: ThemeStore.todayQuizzesKey) : 0
         let lastStreakDay = d.string(forKey: ThemeStore.lastStreakDayKey) ?? ""
-        if newTodayCount >= goal && lastStreakDay != today {
+        if newTodayCount >= goal && todayQuizzes >= quizGoal && lastStreakDay != today {
             let newStreak = d.integer(forKey: ThemeStore.currentStreakKey) + 1
             let longest = max(d.integer(forKey: ThemeStore.longestStreakKey), newStreak)
             d.set(newStreak, forKey: ThemeStore.currentStreakKey)

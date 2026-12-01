@@ -21,6 +21,8 @@ struct StreakWidgetEntry: TimelineEntry {
     let longestStreak: Int
     let todayReviews: Int
     let dailyGoal: Int
+    let todayQuizzes: Int
+    let dailyQuizGoal: Int
     let totalXP: Int
     let freezes: Int
     let dailyHearts: Int
@@ -29,9 +31,18 @@ struct StreakWidgetEntry: TimelineEntry {
     let mascotAssetName: String?
     let theme: KalamColorTheme
 
-    var progress: Double {
+    var wordProgress: Double {
         guard dailyGoal > 0 else { return 1 }
         return min(1.0, Double(todayReviews) / Double(dailyGoal))
+    }
+
+    var quizProgress: Double {
+        guard dailyQuizGoal > 0 else { return 1 }
+        return min(1.0, Double(todayQuizzes) / Double(dailyQuizGoal))
+    }
+
+    var progress: Double {
+        (wordProgress + quizProgress) / 2.0
     }
 
     var remaining: Int {
@@ -45,8 +56,10 @@ struct StreakWidgetProvider: TimelineProvider {
             date: .now,
             currentStreak: 7,
             longestStreak: 12,
-            todayReviews: 3,
-            dailyGoal: 5,
+            todayReviews: 12,
+            dailyGoal: 20,
+            todayQuizzes: 4,
+            dailyQuizGoal: 8,
             totalXP: 240,
             freezes: 1,
             dailyHearts: 3,
@@ -73,8 +86,11 @@ struct StreakWidgetProvider: TimelineProvider {
         let todayStr = Self.dayString(for: Date())
         let storedDay = d.string(forKey: ThemeStore.todayReviewsDayKey) ?? ""
         let todayReviews = (storedDay == todayStr) ? d.integer(forKey: ThemeStore.todayReviewsKey) : 0
+        let storedQuizDay = d.string(forKey: ThemeStore.todayQuizzesDayKey) ?? ""
+        let todayQuizzes = (storedQuizDay == todayStr) ? d.integer(forKey: ThemeStore.todayQuizzesKey) : 0
         let lastDoneDay = d.string(forKey: ThemeStore.lastStreakDayKey) ?? ""
-        let dailyGoal = d.object(forKey: ThemeStore.dailyStreakGoalKey) == nil ? 5 : max(1, d.integer(forKey: ThemeStore.dailyStreakGoalKey))
+        let dailyGoal = d.object(forKey: ThemeStore.dailyStreakGoalKey) == nil ? 20 : max(1, d.integer(forKey: ThemeStore.dailyStreakGoalKey))
+        let dailyQuizGoal = d.object(forKey: ThemeStore.dailyQuizGoalKey) == nil ? 8 : max(1, d.integer(forKey: ThemeStore.dailyQuizGoalKey))
         let hearts = d.object(forKey: ThemeStore.dailyHeartsKey) == nil ? 3 : max(0, min(3, d.integer(forKey: ThemeStore.dailyHeartsKey)))
         let equipped = AnimalCardStore.equippedMascot
 
@@ -84,6 +100,8 @@ struct StreakWidgetProvider: TimelineProvider {
             longestStreak: d.integer(forKey: ThemeStore.longestStreakKey),
             todayReviews: todayReviews,
             dailyGoal: dailyGoal,
+            todayQuizzes: todayQuizzes,
+            dailyQuizGoal: dailyQuizGoal,
             totalXP: d.integer(forKey: ThemeStore.totalXPKey),
             freezes: d.object(forKey: ThemeStore.streakFreezeCountKey) == nil ? 1 : d.integer(forKey: ThemeStore.streakFreezeCountKey),
             dailyHearts: hearts,
@@ -209,12 +227,14 @@ struct KalamStreakWidgetView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(entry.goalMetToday ? "Goal done!" : "\(entry.todayReviews)/\(entry.dailyGoal) today")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Spacer()
-                    Text("\(entry.totalXP) XP")
+                    Text(entry.goalMetToday ? "Goal done!" : "W \(entry.todayReviews)/\(entry.dailyGoal) • Q \(entry.todayQuizzes)/\(entry.dailyQuizGoal)")
                         .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 2)
+                    Text("\(entry.totalXP) XP")
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(entry.theme.highlightGold)
                 }
 
@@ -311,12 +331,12 @@ struct KalamStreakWidgetView: View {
                             .font(.system(size: 8, weight: .heavy))
                             .foregroundStyle(.white.opacity(0.85))
                     } else {
-                        Text("\(entry.todayReviews)/\(entry.dailyGoal)")
-                            .font(.system(size: 15, weight: .black, design: .rounded))
+                        Text("W \(entry.todayReviews)/\(entry.dailyGoal)")
+                            .font(.system(size: 11, weight: .black, design: .rounded))
                             .foregroundStyle(.white)
-                        Text("TODAY")
-                            .font(.system(size: 7.5, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.75))
+                        Text("Q \(entry.todayQuizzes)/\(entry.dailyQuizGoal)")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(entry.theme.highlightGold)
                     }
                 }
             }
@@ -360,7 +380,7 @@ struct KalamStreakWidgetView: View {
                 }
             }
             ProgressView(value: entry.progress)
-            Text(entry.goalMetToday ? "Goal met! • \(entry.totalXP) XP" : "\(entry.todayReviews)/\(entry.dailyGoal) today • \(entry.totalXP) XP")
+            Text(entry.goalMetToday ? "Goal met! • \(entry.totalXP) XP" : "W \(entry.todayReviews)/\(entry.dailyGoal) • Q \(entry.todayQuizzes)/\(entry.dailyQuizGoal) • \(entry.totalXP) XP")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

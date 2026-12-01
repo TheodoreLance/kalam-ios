@@ -114,6 +114,24 @@ final class AppSettings {
         }
     }
 
+    var geminiTTSEnabled: Bool {
+        didSet {
+            AppGroup.sharedDefaults.set(geminiTTSEnabled, forKey: ThemeStore.geminiTTSEnabledKey)
+        }
+    }
+
+    var geminiTTSVoice: String {
+        didSet {
+            AppGroup.sharedDefaults.set(geminiTTSVoice, forKey: ThemeStore.geminiTTSVoiceKey)
+        }
+    }
+
+    var speakingTestBetaEnabled: Bool {
+        didSet {
+            AppGroup.sharedDefaults.set(speakingTestBetaEnabled, forKey: ThemeStore.speakingTestBetaEnabledKey)
+        }
+    }
+
     var masteryDecayDays: Int {
         didSet {
             AppGroup.sharedDefaults.set(masteryDecayDays, forKey: ThemeStore.masteryDecayDaysKey)
@@ -169,6 +187,20 @@ final class AppSettings {
     var dailyStreakGoal: Int {
         didSet {
             AppGroup.sharedDefaults.set(dailyStreakGoal, forKey: ThemeStore.dailyStreakGoalKey)
+            WidgetCenter.shared.reloadTimelines(ofKind: "KalamStreakWidget")
+        }
+    }
+
+    var dailyQuizGoal: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(dailyQuizGoal, forKey: ThemeStore.dailyQuizGoalKey)
+            WidgetCenter.shared.reloadTimelines(ofKind: "KalamStreakWidget")
+        }
+    }
+
+    var todayQuizzesCount: Int {
+        didSet {
+            AppGroup.sharedDefaults.set(todayQuizzesCount, forKey: ThemeStore.todayQuizzesKey)
         }
     }
 
@@ -314,18 +346,40 @@ final class AppSettings {
         set { AppGroup.sharedDefaults.set(newValue, forKey: ThemeStore.todayReviewsDayKey) }
     }
 
+    private var todayQuizzesDayString: String {
+        get { AppGroup.sharedDefaults.string(forKey: ThemeStore.todayQuizzesDayKey) ?? "" }
+        set { AppGroup.sharedDefaults.set(newValue, forKey: ThemeStore.todayQuizzesDayKey) }
+    }
+
     var isGoalMetToday: Bool {
         refreshDayBoundaryIfNeeded()
         return lastCompletedDayString == Self.dayString(for: Date())
+    }
+
+    var hasCompletedDualGoalToday: Bool {
+        todayReviewsCount >= dailyStreakGoal && todayQuizzesCount >= dailyQuizGoal
     }
 
     var remainingForDailyGoal: Int {
         max(0, dailyStreakGoal - todayReviewsCount)
     }
 
-    var dailyGoalProgress: Double {
+    var remainingQuizzesForGoal: Int {
+        max(0, dailyQuizGoal - todayQuizzesCount)
+    }
+
+    var wordGoalProgress: Double {
         guard dailyStreakGoal > 0 else { return 1 }
         return min(1.0, Double(todayReviewsCount) / Double(dailyStreakGoal))
+    }
+
+    var quizGoalProgress: Double {
+        guard dailyQuizGoal > 0 else { return 1 }
+        return min(1.0, Double(todayQuizzesCount) / Double(dailyQuizGoal))
+    }
+
+    var dailyGoalProgress: Double {
+        (wordGoalProgress + quizGoalProgress) / 2.0
     }
 
     var learnerTitle: String {
@@ -357,17 +411,29 @@ final class AppSettings {
         self.quizSprintMode = QuizSprintMode(rawValue: d.string(forKey: ThemeStore.quizSprintModeKey) ?? "") ?? .mixAll
         self.quizTimerSeconds = d.object(forKey: ThemeStore.quizTimerSecondsKey) == nil ? 60 : max(20, d.integer(forKey: ThemeStore.quizTimerSecondsKey))
         self.geminiEnabled = d.object(forKey: ThemeStore.geminiEnabledKey) == nil ? true : d.bool(forKey: ThemeStore.geminiEnabledKey)
+        self.geminiTTSEnabled = d.object(forKey: ThemeStore.geminiTTSEnabledKey) == nil ? true : d.bool(forKey: ThemeStore.geminiTTSEnabledKey)
+        self.geminiTTSVoice = d.string(forKey: ThemeStore.geminiTTSVoiceKey) ?? "Kore"
+        self.speakingTestBetaEnabled = d.bool(forKey: ThemeStore.speakingTestBetaEnabledKey)
         self.masteryDecayDays = d.object(forKey: ThemeStore.masteryDecayDaysKey) == nil ? 14 : max(3, d.integer(forKey: ThemeStore.masteryDecayDaysKey))
         self.dailyHearts = d.object(forKey: ThemeStore.dailyHeartsKey) == nil ? 3 : max(1, min(3, d.integer(forKey: ThemeStore.dailyHeartsKey)))
         self.animalCollection = AnimalCardStore.loadCollection()
         self.equippedMascotID = d.string(forKey: AnimalCardStore.equippedMascotKey)
         self.packsOpenedCount = d.integer(forKey: AnimalCardStore.packsOpenedKey)
 
-        // Streak & Rewards defaults
-        self.dailyStreakGoal = d.object(forKey: ThemeStore.dailyStreakGoalKey) == nil ? 5 : max(1, d.integer(forKey: ThemeStore.dailyStreakGoalKey))
+        // One-time v2.2 migration to 20 words + 8 quizzes daily streak requirement
+        if !d.bool(forKey: ThemeStore.v22DualGoalMigratedKey) {
+            d.set(true, forKey: ThemeStore.v22DualGoalMigratedKey)
+            d.set(20, forKey: ThemeStore.dailyStreakGoalKey)
+            d.set(8, forKey: ThemeStore.dailyQuizGoalKey)
+        }
+
+        // Streak & Rewards defaults (20 words + 8 quizzes/day)
+        self.dailyStreakGoal = d.object(forKey: ThemeStore.dailyStreakGoalKey) == nil ? 20 : max(1, d.integer(forKey: ThemeStore.dailyStreakGoalKey))
+        self.dailyQuizGoal = d.object(forKey: ThemeStore.dailyQuizGoalKey) == nil ? 8 : max(1, d.integer(forKey: ThemeStore.dailyQuizGoalKey))
         self.currentStreak = d.integer(forKey: ThemeStore.currentStreakKey)
         self.longestStreak = d.integer(forKey: ThemeStore.longestStreakKey)
         self.todayReviewsCount = d.integer(forKey: ThemeStore.todayReviewsKey)
+        self.todayQuizzesCount = d.integer(forKey: ThemeStore.todayQuizzesKey)
         self.totalXP = d.integer(forKey: ThemeStore.totalXPKey)
         self.streakFreezeCount = d.object(forKey: ThemeStore.streakFreezeCountKey) == nil ? 1 : d.integer(forKey: ThemeStore.streakFreezeCountKey)
         self.streakReminderEnabled = d.object(forKey: ThemeStore.streakReminderEnabledKey) == nil ? true : d.bool(forKey: ThemeStore.streakReminderEnabledKey)
@@ -406,6 +472,11 @@ final class AppSettings {
         if todayReviewsDayString != today {
             todayReviewsDayString = today
             todayReviewsCount = 0
+        }
+
+        if todayQuizzesDayString != today {
+            todayQuizzesDayString = today
+            todayQuizzesCount = 0
         }
 
         // Daily Hearts check: once per new calendar day, if yesterday's daily goal was missed, deduct 1 Heart
@@ -470,7 +541,14 @@ final class AppSettings {
         return card
     }
 
-    /// Call whenever the user reviews a flashcard, practices a dialogue, or adds a word.
+    /// Call whenever the user completes a 5-Word Quiz Sprint, App Lock Quiz, or Speaking Test.
+    func recordQuizCompleted(xp: Int = 20) {
+        refreshDayBoundaryIfNeeded()
+        todayQuizzesCount += 1
+        recordPracticeActivity(xp: xp, countsTowardGoal: false)
+    }
+
+    /// Call whenever the user reviews a flashcard, completes a quiz, or adds a word.
     func recordPracticeActivity(xp: Int = 10, countsTowardGoal: Bool = true) {
         refreshDayBoundaryIfNeeded()
 
@@ -485,7 +563,7 @@ final class AppSettings {
         }
 
         var goalJustCompleted = false
-        if todayReviewsCount >= dailyStreakGoal && lastCompletedDayString != today {
+        if hasCompletedDualGoalToday && lastCompletedDayString != today {
             lastCompletedDayString = today
             currentStreak += 1
             if currentStreak > longestStreak {
@@ -588,7 +666,7 @@ final class AppSettings {
         appLockTotalUnlocks += 1
 
         if earnedByQuiz {
-            recordPracticeActivity(xp: 25, countsTowardGoal: true)
+            recordQuizCompleted(xp: 25)
         }
     }
 
