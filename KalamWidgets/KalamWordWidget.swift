@@ -97,37 +97,56 @@ struct KalamWordWidgetEntryView: View {
 
             Spacer(minLength: 2)
 
-            if entry.showArabic && !entry.arabicScript.isEmpty {
-                Text(entry.arabicScript)
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .environment(\.layoutDirection, .rightToLeft)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-
-            Text(entry.franco)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(primaryText)
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
-
-            if entry.hideMeaning {
-                Text("Tap eye to reveal")
-                    .font(.caption2.italic())
-                    .foregroundStyle(secondaryText.opacity(0.8))
-            } else {
+            if entry.direction == .enToAr {
                 Text(entry.meaning)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(secondaryText)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(primaryText)
                     .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+
+                if entry.hideMeaning {
+                    Text("Tap eye for Arabic")
+                        .font(.caption2.italic())
+                        .foregroundStyle(secondaryText.opacity(0.8))
+                } else {
+                    Text("\(entry.franco) \(entry.showArabic ? entry.arabicScript : "")")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(accentHighlight)
+                        .lineLimit(2)
+                }
+            } else {
+                if entry.showArabic && !entry.arabicScript.isEmpty {
+                    Text(entry.arabicScript)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+
+                Text(entry.franco)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(primaryText)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+
+                if entry.hideMeaning {
+                    Text("Tap eye to reveal")
+                        .font(.caption2.italic())
+                        .foregroundStyle(secondaryText.opacity(0.8))
+                } else {
+                    Text(entry.meaning)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(secondaryText)
+                        .lineLimit(2)
+                }
             }
 
             Spacer(minLength: 2)
 
             HStack(spacing: 6) {
-                Button(intent: WidgetStillLearningIntent(wordID: entry.wordID)) {
+                Button(intent: WidgetStillLearningIntent(wordID: entry.wordID, direction: entry.direction)) {
                     Label("Study", systemImage: "arrow.counterclockwise")
                         .font(.system(size: 10, weight: .bold))
                         .frame(maxWidth: .infinity)
@@ -144,7 +163,7 @@ struct KalamWordWidgetEntryView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button(intent: WidgetKnowItIntent(wordID: entry.wordID)) {
+                Button(intent: WidgetKnowItIntent(wordID: entry.wordID, direction: entry.direction)) {
                     Label("Know", systemImage: "checkmark")
                         .font(.system(size: 10, weight: .bold))
                         .frame(maxWidth: .infinity)
@@ -203,50 +222,78 @@ struct KalamWordWidgetEntryView: View {
                 .buttonStyle(.plain)
             }
 
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.franco)
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(primaryText)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
+            if entry.direction == .enToAr {
+                Text(entry.meaning)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(primaryText)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
 
-                    if entry.showPronunciation && !entry.pronunciation.isEmpty {
-                        Text(entry.pronunciation)
-                            .font(.caption.weight(.medium))
+                if entry.hideMeaning {
+                    Text("Arabic hidden — tap eye to check")
+                        .font(.caption.italic())
+                        .foregroundStyle(secondaryText.opacity(0.8))
+                        .lineLimit(1)
+                } else {
+                    HStack(spacing: 8) {
+                        Text(entry.franco)
+                            .font(.subheadline.weight(.bold))
                             .foregroundStyle(accentHighlight)
+                        if entry.showArabic && !entry.arabicScript.isEmpty {
+                            Text(entry.arabicScript)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(primaryText)
+                                .environment(\.layoutDirection, .rightToLeft)
+                        }
+                    }
+                    .lineLimit(1)
+                }
+            } else {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.franco)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(primaryText)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+
+                        if entry.showPronunciation && !entry.pronunciation.isEmpty {
+                            Text(entry.pronunciation)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(accentHighlight)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if entry.showArabic && !entry.arabicScript.isEmpty {
+                        Text(entry.arabicScript)
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(primaryText)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .environment(\.layoutDirection, .rightToLeft)
                     }
                 }
 
-                Spacer(minLength: 4)
-
-                if entry.showArabic && !entry.arabicScript.isEmpty {
-                    Text(entry.arabicScript)
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(primaryText)
+                if entry.hideMeaning {
+                    Text("Meaning hidden — tap eye to check")
+                        .font(.caption.italic())
+                        .foregroundStyle(secondaryText.opacity(0.8))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .environment(\.layoutDirection, .rightToLeft)
+                } else {
+                    Text(entry.meaning)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(secondaryText)
+                        .lineLimit(2)
                 }
-            }
-
-            if entry.hideMeaning {
-                Text("Meaning hidden — tap eye to check")
-                    .font(.caption.italic())
-                    .foregroundStyle(secondaryText.opacity(0.8))
-                    .lineLimit(1)
-            } else {
-                Text(entry.meaning)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(secondaryText)
-                    .lineLimit(2)
             }
 
             Spacer(minLength: 2)
 
             HStack(spacing: 10) {
-                Button(intent: WidgetStillLearningIntent(wordID: entry.wordID)) {
+                Button(intent: WidgetStillLearningIntent(wordID: entry.wordID, direction: entry.direction)) {
                     Label("Keep Studying", systemImage: "arrow.counterclockwise.circle.fill")
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity)
@@ -263,7 +310,7 @@ struct KalamWordWidgetEntryView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button(intent: WidgetKnowItIntent(wordID: entry.wordID)) {
+                Button(intent: WidgetKnowItIntent(wordID: entry.wordID, direction: entry.direction)) {
                     Label("I Know", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity)
@@ -421,7 +468,7 @@ struct KalamWordWidgetEntryView: View {
 
             // Bottom flashcard-style action buttons
             HStack(spacing: 10) {
-                Button(intent: WidgetStillLearningIntent(wordID: entry.wordID)) {
+                Button(intent: WidgetStillLearningIntent(wordID: entry.wordID, direction: entry.direction)) {
                     Label("Keep Studying", systemImage: "arrow.counterclockwise.circle.fill")
                         .font(.caption.weight(.bold))
                         .frame(maxWidth: .infinity)
@@ -438,7 +485,7 @@ struct KalamWordWidgetEntryView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button(intent: WidgetKnowItIntent(wordID: entry.wordID)) {
+                Button(intent: WidgetKnowItIntent(wordID: entry.wordID, direction: entry.direction)) {
                     Label("I Know", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.bold))
                         .frame(maxWidth: .infinity)
@@ -517,21 +564,11 @@ struct KalamWordWidgetEntryView: View {
 
     @ViewBuilder
     private var wordMasteryDots: some View {
-        let filled = entry.isMastered ? 3 : min(max(entry.streak, 0), 3)
-        HStack(spacing: 3) {
-            ForEach(0..<3, id: \.self) { idx in
-                Circle()
-                    .fill(
-                        idx < filled
-                            ? accentHighlight
-                            : (isFullColor ? Color.white.opacity(0.28) : Color.primary.opacity(0.25))
-                    )
-                    .frame(width: 5, height: 5)
-            }
-            Text("\(filled)/3")
-                .font(.system(size: 9, weight: .bold, design: .rounded))
-                .foregroundStyle(secondaryText)
-        }
+        let ar = entry.isMastered ? 3 : min(max(entry.arToEnStreak, 0), 3)
+        let en = entry.isMastered ? 3 : min(max(entry.enToArStreak, 0), 3)
+        Text("AR \(ar)/3 • EN \(en)/3")
+            .font(.system(size: 9, weight: .bold, design: .rounded))
+            .foregroundStyle(accentHighlight)
     }
 
     @ViewBuilder

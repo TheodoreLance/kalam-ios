@@ -10,13 +10,28 @@ struct FlashcardDeckView: View {
 
     @Binding var activeQuizSprint: QuizSprintLaunch?
 
+    enum DirectionMode: String, CaseIterable {
+        case shuffle = "Shuffle"
+        case arToEn = "AR -> EN"
+        case enToAr = "EN -> AR"
+
+        var next: DirectionMode {
+            switch self {
+            case .shuffle: return .arToEn
+            case .arToEn: return .enToAr
+            case .enToAr: return .shuffle
+            }
+        }
+    }
+
     @State private var selectedCategory: String? = nil
     @State private var includeMastered = false
-    @State private var englishFirst = false
+    @State private var directionMode: DirectionMode = .shuffle
     @State private var showingCheatSheet = false
     @State private var showingSpeakingBeta = false
 
     @State private var sessionWordIDs: [UUID] = []
+    @State private var sessionDirections: [StudyDirection] = []
     @State private var currentIndex = 0
     @State private var isFlipped = false
     @State private var dragOffset: CGSize = .zero
@@ -33,6 +48,11 @@ struct FlashcardDeckView: View {
         guard currentIndex >= 0 && currentIndex < sessionWordIDs.count else { return nil }
         let targetID = sessionWordIDs[currentIndex]
         return allWords.first(where: { $0.id == targetID })
+    }
+
+    private var currentDirection: StudyDirection {
+        guard currentIndex >= 0 && currentIndex < sessionDirections.count else { return .arToEn }
+        return sessionDirections[currentIndex]
     }
 
     var body: some View {
@@ -89,7 +109,7 @@ struct FlashcardDeckView: View {
                         FlashcardCardView(
                             word: word,
                             isFlipped: isFlipped,
-                            englishFirst: englishFirst,
+                            englishFirst: currentDirection == .enToAr,
                             dragOffset: dragOffset
                         ) {
                             guard !isTransitioningCard else { return }
@@ -228,13 +248,14 @@ struct FlashcardDeckView: View {
             Button {
                 Haptics.tap()
                 withAnimation(.snappy) {
-                    englishFirst.toggle()
+                    directionMode = directionMode.next
                     isFlipped = false
+                    refreshSessionDirections()
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "arrow.left.arrow.right")
-                    Text(englishFirst ? "EN → AR" : "AR → EN")
+                    Image(systemName: directionMode == .shuffle ? "shuffle" : "arrow.left.arrow.right")
+                    Text(directionMode.rawValue)
                 }
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 12)
@@ -406,6 +427,23 @@ struct FlashcardDeckView: View {
         }
 
         sessionWordIDs = pickedIDs
+        refreshSessionDirections()
+    }
+
+    private func refreshSessionDirections() {
+        sessionDirections = sessionWordIDs.map { id in
+            switch directionMode {
+            case .arToEn:
+                return .arToEn
+            case .enToAr:
+                return .enToAr
+            case .shuffle:
+                if let w = allWords.first(where: { $0.id == id }) {
+                    return w.recommendedDirection
+                }
+                return Bool.random() ? .arToEn : .enToAr
+            }
+        }
     }
 
     private func swipeOut(word: VocabWord, knewIt: Bool) {
@@ -434,7 +472,8 @@ struct FlashcardDeckView: View {
 
     private func handleStillLearning(_ word: VocabWord) {
         audioManager.stopAllAudio()
-        word.markStillLearning()
+        let dir = currentDirection
+        word.markStillLearning(direction: dir)
         try? modelContext.save()
         WidgetCenter.shared.reloadAllTimelines()
 
@@ -444,6 +483,7 @@ struct FlashcardDeckView: View {
         if sessionWordIDs.count < 25 {
             let reinsertIndex = min(currentIndex + 3, sessionWordIDs.count)
             sessionWordIDs.insert(word.id, at: reinsertIndex)
+            sessionDirections.insert(dir, at: min(reinsertIndex, sessionDirections.count))
         }
 
         advance()
@@ -451,7 +491,7 @@ struct FlashcardDeckView: View {
 
     private func handleKnowIt(_ word: VocabWord) {
         audioManager.stopAllAudio()
-        let justMastered = word.markKnowIt()
+        let justMastered = word.markKnowIt(direction: currentDirection)
         try? modelContext.save()
         WidgetCenter.shared.reloadAllTimelines()
 

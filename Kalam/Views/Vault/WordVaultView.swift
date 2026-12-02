@@ -260,7 +260,7 @@ private struct WordRowView: View {
                             .font(.caption)
                             .foregroundStyle(AppTheme.oliveSage)
                     } else if word.timesReviewed > 0 {
-                        Text("\(min(word.streak, 3))/3")
+                        Text("AR \(min(word.arToEnStreak, 3))/3 • EN \(min(word.enToArStreak, 3))/3")
                             .font(.system(size: 9, weight: .bold, design: .rounded))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)

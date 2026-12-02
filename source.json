@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "2.2.2",
+          "buildVersion": "20",
+          "date": "2026-12-02T18:20:07Z",
+          "localizedDescription": "Kalam v2.2.2: Added Shuffle mode (mixing AR -> EN and EN -> AR) to Flashcards and Word Widgets, upgraded Mastery across Flashcards, Quizzes, and Widgets to require 3/3 AR -> EN AND 3/3 EN -> AR (with live AR X/3 \u2022 EN Y/3 progress badges), and verified duplicate Animal Card pulls.",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v2.2.2/Kalam.ipa",
+          "size": 3327585,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "2.2.1",
           "buildVersion": "19",
           "date": "2026-12-01T16:24:25Z",

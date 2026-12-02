@@ -1,6 +1,21 @@
 import Foundation
 import SwiftData
 
+/// Study recall direction for bidirectional mastery (3/3 AR -> EN and 3/3 EN -> AR).
+enum StudyDirection: String, CaseIterable, Identifiable, Codable {
+    case arToEn = "arToEn"
+    case enToAr = "enToAr"
+
+    var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .arToEn: return "AR -> EN"
+        case .enToAr: return "EN -> AR"
+        }
+    }
+}
+
 /// Speaker/recipient gender applicability in Egyptian Arabic.
 enum WordGender: String, CaseIterable, Identifiable, Codable {
     case neutral = "neutral"
@@ -113,6 +128,10 @@ final class VocabWord {
     var fsrsStability: Double = 0.0
     var fsrsDifficulty: Double = 5.0
     var fsrsLapses: Int = 0
+
+    // v2.2.2 Bidirectional mastery streaks (3/3 AR -> EN AND 3/3 EN -> AR required for Mastery)
+    var arToEnStreak: Int = 0
+    var enToArStreak: Int = 0
 
     // Spaced repetition & mastery fields
     var isMastered: Bool
@@ -257,12 +276,34 @@ final class VocabWord {
         }
     }
 
+    /// Suggests the best direction to practice next so the learner finishes 3/3 in both AR -> EN and EN -> AR.
+    var recommendedDirection: StudyDirection {
+        if arToEnStreak < 3 && enToArStreak < 3 {
+            if arToEnStreak < enToArStreak { return .arToEn }
+            if enToArStreak < arToEnStreak { return .enToAr }
+            return Bool.random() ? .arToEn : .enToAr
+        }
+        if arToEnStreak < 3 { return .arToEn }
+        if enToArStreak < 3 { return .enToAr }
+        return Bool.random() ? .arToEn : .enToAr
+    }
+
+    var hasBidirectionalMastery: Bool {
+        arToEnStreak >= 3 && enToArStreak >= 3
+    }
+
     /// Flags a word into the "Study Again" priority list after a wrong answer or timeout.
-    func markMissedInQuiz() {
+    func markMissedInQuiz(direction: StudyDirection? = nil) {
         isMastered = false
         needsExtraStudy = true
         studyAgainClearStreak = 0
         streak = 0
+        if let direction {
+            if direction == .arToEn { arToEnStreak = 0 } else { enToArStreak = 0 }
+        } else {
+            arToEnStreak = 0
+            enToArStreak = 0
+        }
         timesReviewed += 1
         difficultyScore = min(10, max(difficultyScore + 3, 7))
         applyFSRSRating(recalled: false)
@@ -271,13 +312,18 @@ final class VocabWord {
     }
 
     /// Records a correct answer in a quiz sprint or speaking test; 2 consecutive clears "Study Again",
-    /// and 3 consecutive promotes the word to Mastered under FSRS.
+    /// and reaching 3/3 AR -> EN AND 3/3 EN -> AR promotes the word to Mastered under FSRS.
     @discardableResult
-    func markCorrectInQuiz() -> Bool {
+    func markCorrectInQuiz(direction: StudyDirection = .arToEn) -> Bool {
         let wasMastered = isMastered
         applyFSRSRating(recalled: true)
         timesReviewed += 1
         streak += 1
+        if direction == .arToEn {
+            arToEnStreak = min(3, arToEnStreak + 1)
+        } else {
+            enToArStreak = min(3, enToArStreak + 1)
+        }
         lastReviewed = Date()
         if needsExtraStudy {
             studyAgainClearStreak += 1
@@ -287,7 +333,7 @@ final class VocabWord {
             }
         }
         difficultyScore = max(1, difficultyScore - 1)
-        if streak >= 3 && !isMastered {
+        if hasBidirectionalMastery && !isMastered {
             isMastered = true
             needsExtraStudy = false
             difficultyScore = 0
@@ -298,24 +344,35 @@ final class VocabWord {
         return !wasMastered && isMastered
     }
 
-    /// Called when user taps or swipes "Still Learning" during flashcard practice.
-    func markStillLearning() {
+    /// Called when user taps or swipes "Still Learning" during flashcard or widget practice.
+    func markStillLearning(direction: StudyDirection? = nil) {
         isMastered = false
         streak = 0
+        if let direction {
+            if direction == .arToEn { arToEnStreak = 0 } else { enToArStreak = 0 }
+        } else {
+            arToEnStreak = 0
+            enToArStreak = 0
+        }
         timesReviewed += 1
         difficultyScore = min(10, difficultyScore + 2)
         applyFSRSRating(recalled: false)
         lastReviewed = Date()
     }
 
-    /// Called when user taps or swipes "Know It" during flashcard practice.
-    /// Updates FSRS Stability/Difficulty and promotes to Mastered at 3 consecutive recalls.
+    /// Called when user taps or swipes "Know It" during flashcard or widget practice.
+    /// Updates FSRS Stability/Difficulty and promotes to Mastered once both AR -> EN (3/3) and EN -> AR (3/3) are complete.
     @discardableResult
-    func markKnowIt() -> Bool {
+    func markKnowIt(direction: StudyDirection = .arToEn) -> Bool {
         let wasMastered = isMastered
         applyFSRSRating(recalled: true)
         timesReviewed += 1
         streak += 1
+        if direction == .arToEn {
+            arToEnStreak = min(3, arToEnStreak + 1)
+        } else {
+            enToArStreak = min(3, enToArStreak + 1)
+        }
         if needsExtraStudy {
             studyAgainClearStreak += 1
             if studyAgainClearStreak >= 2 {
@@ -326,7 +383,7 @@ final class VocabWord {
         difficultyScore = max(1, difficultyScore - 1)
         lastReviewed = Date()
 
-        if streak >= 3 {
+        if hasBidirectionalMastery {
             isMastered = true
             needsExtraStudy = false
             difficultyScore = 0
@@ -342,13 +399,17 @@ final class VocabWord {
         lastReviewed = Date()
         if mastered {
             difficultyScore = 0
-            streak = max(streak, 3)
+            streak = max(streak, 6)
+            arToEnStreak = 3
+            enToArStreak = 3
             needsExtraStudy = false
             fsrsStability = max(fsrsStability, 14.0)
             nextReviewDate = Date().addingTimeInterval(fsrsStability * 86_400.0)
         } else {
             difficultyScore = max(difficultyScore, 3)
             streak = 0
+            arToEnStreak = 0
+            enToArStreak = 0
             fsrsStability = max(0.5, fsrsStability * 0.4)
             nextReviewDate = Date()
         }
@@ -368,7 +429,9 @@ final class VocabWord {
             let belowFSRSThreshold = (word.fsrsStability > 0 && word.retrievability < 0.85)
             if belowFSRSThreshold || referenceDate < cutoff {
                 word.isMastered = false
-                word.streak = 1 // 2 quick active recalls needed to re-master
+                word.streak = 2
+                word.arToEnStreak = 2
+                word.enToArStreak = 2
                 word.difficultyScore = 4
                 word.fsrsStability = max(1.5, word.fsrsStability * 0.5)
                 word.nextReviewDate = Date()

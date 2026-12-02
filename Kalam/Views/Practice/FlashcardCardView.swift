@@ -251,22 +251,18 @@ struct FlashcardCardView: View {
                 .foregroundStyle(onDarkCard ? .white : AppTheme.oliveSage)
                 .clipShape(Capsule())
         } else {
-            let filled = min(max(word.streak, 0), 3)
-            HStack(spacing: 5) {
-                HStack(spacing: 3) {
-                    ForEach(0..<3, id: \.self) { idx in
-                        Circle()
-                            .fill(
-                                idx < filled
-                                    ? (onDarkCard ? settings.colorTheme.highlightGold : AppTheme.oliveSage)
-                                    : (onDarkCard ? Color.white.opacity(0.28) : Color.secondary.opacity(0.25))
-                            )
-                            .frame(width: 6, height: 6)
-                    }
-                }
-                Text("\(filled)/3")
-                    .font(.caption2.monospacedDigit().weight(.bold))
-                    .foregroundStyle(onDarkCard ? .white.opacity(0.9) : .secondary)
+            let arFilled = min(max(word.arToEnStreak, 0), 3)
+            let enFilled = min(max(word.enToArStreak, 0), 3)
+            HStack(spacing: 6) {
+                Text("AR \(arFilled)/3")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(arFilled >= 3 ? (onDarkCard ? settings.colorTheme.highlightGold : AppTheme.oliveSage) : (onDarkCard ? .white.opacity(0.9) : .secondary))
+                Text("•")
+                    .font(.caption2)
+                    .foregroundStyle(onDarkCard ? .white.opacity(0.45) : .secondary.opacity(0.5))
+                Text("EN \(enFilled)/3")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(enFilled >= 3 ? (onDarkCard ? settings.colorTheme.highlightGold : AppTheme.oliveSage) : (onDarkCard ? .white.opacity(0.9) : .secondary))
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 4)

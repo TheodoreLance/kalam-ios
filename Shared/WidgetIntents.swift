@@ -121,20 +121,25 @@ struct MarkMasteredIntent: AppIntent {
     }
 }
 
-/// Flashcard-style "I Know" action directly from the Home Screen widget (3x in a row promotes to Mastered).
+/// Flashcard-style "I Know" action directly from the Home Screen widget (3/3 AR->EN + 3/3 EN->AR promotes to Mastered).
 struct WidgetKnowItIntent: AppIntent {
     static var title: LocalizedStringResource = "I Know This Word"
-    static var description = IntentDescription("Marks the displayed word as known (3 in a row to Master) and advances to the next word.")
+    static var description = IntentDescription("Marks the displayed word as known in the current direction and advances to the next word.")
 
     @Parameter(title: "Word ID")
     var wordID: String
 
+    @Parameter(title: "Direction")
+    var directionRaw: String
+
     init() {
         self.wordID = ""
+        self.directionRaw = StudyDirection.arToEn.rawValue
     }
 
-    init(wordID: String) {
+    init(wordID: String, direction: StudyDirection = .arToEn) {
         self.wordID = wordID
+        self.directionRaw = direction.rawValue
     }
 
     @MainActor
@@ -145,10 +150,11 @@ struct WidgetKnowItIntent: AppIntent {
 
         let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
         let targetUUID = UUID(uuidString: wordID)
+        let direction = StudyDirection(rawValue: directionRaw) ?? .arToEn
         var xp = 15
 
         if let targetUUID, let match = words.first(where: { $0.id == targetUUID }) {
-            let justMastered = match.markKnowIt()
+            let justMastered = match.markKnowIt(direction: direction)
             if justMastered { xp = 25 }
             try? context.save()
         }
@@ -157,6 +163,7 @@ struct WidgetKnowItIntent: AppIntent {
 
         if let nextWord = VocabWord.pickWeightedWord(from: words, excluding: targetUUID) {
             defaults.set(nextWord.id.uuidString, forKey: AppGroup.currentWidgetWordIDKey)
+            defaults.set(nextWord.recommendedDirection.rawValue, forKey: "kalam.widget.currentDirection")
         } else {
             defaults.removeObject(forKey: AppGroup.currentWidgetWordIDKey)
         }
@@ -175,12 +182,17 @@ struct WidgetStillLearningIntent: AppIntent {
     @Parameter(title: "Word ID")
     var wordID: String
 
+    @Parameter(title: "Direction")
+    var directionRaw: String
+
     init() {
         self.wordID = ""
+        self.directionRaw = StudyDirection.arToEn.rawValue
     }
 
-    init(wordID: String) {
+    init(wordID: String, direction: StudyDirection = .arToEn) {
         self.wordID = wordID
+        self.directionRaw = direction.rawValue
     }
 
     @MainActor
@@ -191,9 +203,10 @@ struct WidgetStillLearningIntent: AppIntent {
 
         let words = (try? context.fetch(FetchDescriptor<VocabWord>())) ?? []
         let targetUUID = UUID(uuidString: wordID)
+        let direction = StudyDirection(rawValue: directionRaw) ?? .arToEn
 
         if let targetUUID, let match = words.first(where: { $0.id == targetUUID }) {
-            match.markStillLearning()
+            match.markStillLearning(direction: direction)
             try? context.save()
         }
 
@@ -201,6 +214,7 @@ struct WidgetStillLearningIntent: AppIntent {
 
         if let nextWord = VocabWord.pickWeightedWord(from: words, excluding: targetUUID) {
             defaults.set(nextWord.id.uuidString, forKey: AppGroup.currentWidgetWordIDKey)
+            defaults.set(nextWord.recommendedDirection.rawValue, forKey: "kalam.widget.currentDirection")
         } else {
             defaults.removeObject(forKey: AppGroup.currentWidgetWordIDKey)
         }

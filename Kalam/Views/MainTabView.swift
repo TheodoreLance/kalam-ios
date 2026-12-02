@@ -1184,6 +1184,12 @@ struct QuizSprintView: View {
 
     private func processResult(isCorrect: Bool) {
         let currentWordItem = currentQuestion?.word
+        let direction: StudyDirection = {
+            switch currentQuestion?.kind {
+            case .multipleChoiceENtoAR, .typeFranco: return .enToAr
+            default: return .arToEn
+            }
+        }()
 
         if isCorrect {
             Haptics.success()
@@ -1191,7 +1197,7 @@ struct QuizSprintView: View {
             xpGained += 12
             settings.recordPracticeActivity(xp: 12, countsTowardGoal: true)
             if let item = currentWordItem, let dbWord = allWords.first(where: { $0.id == item.id }) {
-                _ = dbWord.markCorrectInQuiz()
+                _ = dbWord.markCorrectInQuiz(direction: direction)
                 try? modelContext.save()
             }
         } else {
@@ -1292,7 +1298,7 @@ struct QuizSprintView: View {
             xpGained += 12
             settings.recordPracticeActivity(xp: 12, countsTowardGoal: true)
             if let dbWord = allWords.first(where: { $0.id == rightItem.id }) {
-                _ = dbWord.markCorrectInQuiz()
+                _ = dbWord.markCorrectInQuiz(direction: dbWord.recommendedDirection)
                 try? modelContext.save()
             }
 

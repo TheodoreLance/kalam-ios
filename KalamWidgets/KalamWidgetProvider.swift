@@ -13,6 +13,9 @@ struct KalamWordEntry: TimelineEntry {
     let category: String
     let gender: WordGender
     let streak: Int
+    let arToEnStreak: Int
+    let enToArStreak: Int
+    let direction: StudyDirection
     let isMastered: Bool
     let hideMeaning: Bool
     let learningRemaining: Int
@@ -33,6 +36,9 @@ struct KalamWordEntry: TimelineEntry {
         category: WordCategory.greetings.rawValue,
         gender: .neutral,
         streak: 1,
+        arToEnStreak: 2,
+        enToArStreak: 1,
+        direction: .arToEn,
         isMastered: false,
         hideMeaning: true,
         learningRemaining: 102,
@@ -99,12 +105,16 @@ struct KalamWidgetProvider: TimelineProvider {
             chosen = VocabWord.pickWeightedWord(from: words)
             if let chosen {
                 defaults.set(chosen.id.uuidString, forKey: AppGroup.currentWidgetWordIDKey)
+                defaults.set(chosen.recommendedDirection.rawValue, forKey: "kalam.widget.currentDirection")
             }
         }
 
         guard let word = chosen else {
             return .placeholder
         }
+
+        let storedDir = defaults.string(forKey: "kalam.widget.currentDirection")
+            .flatMap(StudyDirection.init(rawValue:)) ?? word.recommendedDirection
 
         return KalamWordEntry(
             date: date,
@@ -117,6 +127,9 @@ struct KalamWidgetProvider: TimelineProvider {
             category: word.category,
             gender: word.gender,
             streak: word.streak,
+            arToEnStreak: word.arToEnStreak,
+            enToArStreak: word.enToArStreak,
+            direction: storedDir,
             isMastered: word.isMastered,
             hideMeaning: hideMeaning,
             learningRemaining: learningCount,
