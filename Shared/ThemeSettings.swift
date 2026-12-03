@@ -308,6 +308,7 @@ enum ThemeStore {
 
 enum QuizSprintMode: String, CaseIterable, Identifiable, Codable {
     case mixAll = "mixAll"
+    case englishToArabic = "englishToArabic"
     case listenAndPick = "listenAndPick"
     case speedMatch = "speedMatch"
     case typeFranco = "typeFranco"
@@ -318,6 +319,7 @@ enum QuizSprintMode: String, CaseIterable, Identifiable, Codable {
     var displayName: String {
         switch self {
         case .mixAll: return "Mix All"
+        case .englishToArabic: return "English -> Arabic"
         case .listenAndPick: return "Listen & Pick"
         case .speedMatch: return "5-Word Speed Match"
         case .typeFranco: return "Type the Franco"
@@ -328,6 +330,7 @@ enum QuizSprintMode: String, CaseIterable, Identifiable, Codable {
     var systemImage: String {
         switch self {
         case .mixAll: return "shuffle"
+        case .englishToArabic: return "arrow.left.arrow.right"
         case .listenAndPick: return "headphones"
         case .speedMatch: return "bolt.fill"
         case .typeFranco: return "keyboard"

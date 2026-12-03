@@ -1108,13 +1108,15 @@ struct QuizSprintView: View {
             )
         }
 
-        let mixKinds: [SprintQuestionKind] = [.listenAndPick, .multipleChoiceARtoEN, .multipleChoiceENtoAR, .typeFranco]
+        let mixKinds: [SprintQuestionKind] = [.multipleChoiceENtoAR, .multipleChoiceARtoEN, .listenAndPick, .typeFranco, .multipleChoiceENtoAR]
+        let arcadeKinds: [SprintQuestionKind] = [.multipleChoiceARtoEN, .multipleChoiceENtoAR, .listenAndPick]
         questions = items.enumerated().map { idx, item in
             let kind: SprintQuestionKind = {
                 switch selectedMode {
+                case .englishToArabic: return .multipleChoiceENtoAR
                 case .listenAndPick: return .listenAndPick
                 case .typeFranco: return .typeFranco
-                case .arcadeHearts: return idx % 2 == 0 ? .multipleChoiceARtoEN : .listenAndPick
+                case .arcadeHearts: return arcadeKinds[idx % arcadeKinds.count]
                 case .mixAll: return mixKinds[idx % mixKinds.count]
                 case .speedMatch: return .multipleChoiceARtoEN
                 }

@@ -17,6 +17,15 @@
       "category": "education",
       "versions": [
         {
+          "version": "2.2.3",
+          "buildVersion": "21",
+          "date": "2026-12-03T22:30:10Z",
+          "localizedDescription": "Kalam v2.2.3: Added dedicated English -> Arabic quiz mode and included English -> Arabic questions across Mix All and 3-Heart Arcade quizzes so you can progress both AR -> EN and EN -> AR 3/3 mastery in every quiz.",
+          "downloadURL": "https://github.com/TheodoreLance/kalam-ios/releases/download/v2.2.3/Kalam.ipa",
+          "size": 3328178,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "2.2.2",
           "buildVersion": "20",
           "date": "2026-12-02T18:20:07Z",
